@@ -1,0 +1,22 @@
+{
+  "name": "varlikyatirim",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Midas Kripto SOL Portföy & Staking Takip (Neon Postgres)",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/src/server.js",
+    "test:db": "node dist/src/test-db.js"
+  },
+  "dependencies": {
+    "@neon/config": "^1.14.22",
+    "@neon/env": "^2.1.25",
+    "@neondatabase/serverless": "^1.2.2",
+    "dotenv": "^18.0.10"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
+  }
+}
