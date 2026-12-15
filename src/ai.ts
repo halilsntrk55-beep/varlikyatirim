@@ -43,6 +43,12 @@ export interface PortfolioAiAnalysis {
   customAnswer: string;
 }
 
+interface ModelCandidate {
+  model: string;
+  useJsonMime: boolean;
+  thinkingLevel?: ThinkingLevel;
+}
+
 const MODE_LABELS: Record<AnalysisMode, string> = {
   general: "Genel Portföy & Risk",
   tiers: "Kademeli Al-Sat Stratejisi",
@@ -134,12 +140,23 @@ function buildPrompt(payload: AnalyzeRequest, metrics: DeterministicMetrics): st
   ].join("\n");
 }
 
-function stripJsonFences(text: string): string {
-  return text
+function extractJsonObject(text: string): Partial<PortfolioAiAnalysis> {
+  const cleaned = text
     .replace(/^```json\s*/i, "")
     .replace(/^```\s*/i, "")
     .replace(/\s*```$/i, "")
     .trim();
+
+  try {
+    return JSON.parse(cleaned) as Partial<PortfolioAiAnalysis>;
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1)) as Partial<PortfolioAiAnalysis>;
+    }
+    throw new Error("Model geçerli JSON üretemedi.");
+  }
 }
 
 function normalizeAnalysis(
@@ -166,9 +183,8 @@ function normalizeAnalysis(
 
 async function callSingleModel(
   ai: GoogleGenAI,
-  model: string,
+  candidate: ModelCandidate,
   prompt: string,
-  thinkingLevel: ThinkingLevel,
   timeoutMs: number,
   externalSignal: AbortSignal,
   deterministicCards: Array<{ label: string; value: string }>
@@ -183,25 +199,31 @@ async function callSingleModel(
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
+    const config: Record<string, unknown> = {
+      maxOutputTokens: 1500,
+      temperature: 0.3,
+      abortSignal: controller.signal,
+    };
+    if (candidate.useJsonMime) {
+      config.responseMimeType = "application/json";
+    }
+    if (candidate.thinkingLevel) {
+      config.thinkingConfig = { thinkingLevel: candidate.thinkingLevel };
+    }
+
     const response = await ai.models.generateContent({
-      model,
+      model: candidate.model,
       contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-        maxOutputTokens: 400,
-        temperature: 0.3,
-        thinkingConfig: { thinkingLevel },
-        abortSignal: controller.signal,
-      },
+      config,
     });
     const text = response.text?.trim();
     if (!text) {
       throw new Error("Gemini API boş yanıt döndürdü.");
     }
-    const parsed = JSON.parse(stripJsonFences(text)) as Partial<PortfolioAiAnalysis>;
+    const parsed = extractJsonObject(text);
     return {
       analysis: normalizeAnalysis(parsed, deterministicCards),
-      modelUsed: model,
+      modelUsed: candidate.model,
     };
   } finally {
     clearTimeout(timer);
@@ -209,8 +231,36 @@ async function callSingleModel(
   }
 }
 
+function buildCandidates(): ModelCandidate[] {
+  const base: ModelCandidate[] = [
+    { model: "gemini-3.6-flash", useJsonMime: true, thinkingLevel: ThinkingLevel.MINIMAL },
+    { model: "gemini-3.8-flash", useJsonMime: true, thinkingLevel: ThinkingLevel.LOW },
+    { model: "gemini-flash-latest", useJsonMime: true, thinkingLevel: ThinkingLevel.LOW },
+    { model: "gemini-3.5-flash-lite", useJsonMime: true },
+    { model: "gemma-3-27b-it", useJsonMime: false },
+  ];
+
+  const envModel = process.env.GEMINI_MODEL?.trim();
+  if (envModel) {
+    base.unshift({ model: envModel, useJsonMime: true });
+  }
+
+  const seen = new Set<string>();
+  return base.filter((c) => {
+    if (seen.has(c.model)) return false;
+    seen.add(c.model);
+    return true;
+  });
+}
+
+function isTransientOrNotFound(msg: string): boolean {
+  return /404|not found|unsupported|503|UNAVAILABLE|high demand|overloaded|429|RESOURCE_EXHAUSTED|AbortError|aborted/i.test(
+    msg
+  );
+}
+
 /**
- * Generates a fast (<8s hard cap), concise Turkish portfolio analysis using hedged Gemini calls.
+ * Generates a fast (<8.2s hard cap), concise Turkish portfolio analysis across hedged Gemini/Gemma pools.
  */
 export async function analyzePortfolioWithGemini(
   payload: AnalyzeRequest
@@ -225,75 +275,108 @@ export async function analyzePortfolioWithGemini(
   const ai = new GoogleGenAI({ apiKey });
   const precomputed = computeDeterministicMetrics(payload);
   const prompt = buildPrompt(payload, precomputed);
-
-  const primaryModel = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
-  const backupModel =
-    primaryModel === "gemini-flash-latest" ? "gemini-3.5-flash" : "gemini-flash-latest";
+  const candidates = buildCandidates();
 
   const winnerController = new AbortController();
-  const hardTimeout = setTimeout(() => winnerController.abort(), 7800);
+  const hardTimeout = setTimeout(() => winnerController.abort(), 8200);
 
-  let backupStarted = false;
-  let hedgeTimer: ReturnType<typeof setTimeout> | null = null;
-  let resolveBackupTrigger!: () => void;
-  const backupTrigger = new Promise<void>((resolve) => {
-    resolveBackupTrigger = resolve;
-  });
+  let nextIdx = 0;
+  let staggerTimer: ReturnType<typeof setTimeout> | null = null;
+  let launchedCount = 0;
 
-  const triggerBackup = () => {
-    if (!backupStarted && !winnerController.signal.aborted) {
-      backupStarted = true;
-      if (hedgeTimer) clearTimeout(hedgeTimer);
-      resolveBackupTrigger();
-    }
-  };
+  return await new Promise((resolve, reject) => {
+    let settled = false;
+    let completedErrors: unknown[] = [];
 
-  hedgeTimer = setTimeout(triggerBackup, 2400);
+    const clearStagger = () => {
+      if (staggerTimer) {
+        clearTimeout(staggerTimer);
+        staggerTimer = null;
+      }
+    };
 
-  const primaryPromise = callSingleModel(
-    ai,
-    primaryModel,
-    prompt,
-    ThinkingLevel.MINIMAL,
-    5500,
-    winnerController.signal,
-    precomputed.cards
-  ).catch((err) => {
-    triggerBackup();
-    throw err;
-  });
+    const finishWithSuccess = (res: { analysis: PortfolioAiAnalysis; modelUsed: string }) => {
+      if (settled) return;
+      settled = true;
+      clearStagger();
+      clearTimeout(hardTimeout);
+      winnerController.abort();
+      resolve(res);
+    };
 
-  const backupPromise = backupTrigger.then(() => {
-    if (winnerController.signal.aborted) {
-      throw new Error("Aborted");
-    }
-    return callSingleModel(
-      ai,
-      backupModel,
-      prompt,
-      ThinkingLevel.LOW,
-      5000,
-      winnerController.signal,
-      precomputed.cards
+    const finishWithFailure = () => {
+      if (settled) return;
+      settled = true;
+      clearStagger();
+      clearTimeout(hardTimeout);
+      winnerController.abort();
+
+      const messages = completedErrors.map((e) => (e instanceof Error ? e.message : String(e)));
+      const nonTransient = messages.find((m) => m && !isTransientOrNotFound(m));
+      if (nonTransient) {
+        reject(new Error(nonTransient));
+        return;
+      }
+      if (messages.some((m) => /503|UNAVAILABLE|high demand|overloaded|429|AbortError|aborted/i.test(m))) {
+        reject(new Error("Gemini sunucusu şu an yoğun, lütfen birkaç saniye sonra tekrar deneyin."));
+        return;
+      }
+      reject(new Error(messages[0] || "Gemini analizi başarısız oldu."));
+    };
+
+    const launchCandidate = (candidate: ModelCandidate) => {
+      if (settled || winnerController.signal.aborted) return;
+      launchedCount++;
+      void callSingleModel(
+        ai,
+        candidate,
+        prompt,
+        5500,
+        winnerController.signal,
+        precomputed.cards
+      )
+        .then(finishWithSuccess)
+        .catch((err) => {
+          completedErrors.push(err);
+          if (settled) return;
+          if (nextIdx < candidates.length) {
+            launchNextBatch();
+          } else if (completedErrors.length >= launchedCount) {
+            finishWithFailure();
+          }
+        });
+    };
+
+    const launchNextBatch = () => {
+      clearStagger();
+      if (settled || winnerController.signal.aborted || nextIdx >= candidates.length) return;
+
+      if (nextIdx > 2) {
+        while (nextIdx < candidates.length) {
+          launchCandidate(candidates[nextIdx++]);
+        }
+        return;
+      }
+
+      launchCandidate(candidates[nextIdx++]);
+      if (nextIdx < candidates.length) {
+        staggerTimer = setTimeout(() => {
+          launchNextBatch();
+        }, 1400);
+      }
+    };
+
+    winnerController.signal.addEventListener(
+      "abort",
+      () => {
+        if (!settled) {
+          completedErrors.push(new Error("Aborted at hard cap"));
+          finishWithFailure();
+        }
+      },
+      { once: true }
     );
-  });
 
-  try {
-    const result = await Promise.any([primaryPromise, backupPromise]);
-    winnerController.abort();
-    return result;
-  } catch (aggErr) {
-    winnerController.abort();
-    const msg =
-      aggErr instanceof AggregateError
-        ? aggErr.errors.map((e) => (e instanceof Error ? e.message : String(e))).join(" | ")
-        : String(aggErr);
-    if (/503|UNAVAILABLE|high demand|overloaded|429|AbortError|aborted/i.test(msg)) {
-      throw new Error("Gemini sunucusu şu an yoğun, lütfen birkaç saniye sonra tekrar deneyin.");
-    }
-    throw new Error(msg || "Gemini analizi başarısız oldu.");
-  } finally {
-    if (hedgeTimer) clearTimeout(hedgeTimer);
-    clearTimeout(hardTimeout);
-  }
+    launchNextBatch();
+  });
 }
