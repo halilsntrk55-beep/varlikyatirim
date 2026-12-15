@@ -3,121 +3,352 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Midas Kripto SOL Portföy & Staking Hesaplayıcı</title>
+  <title>Varlık Yatırım | Midas SOL Portföy &amp; Staking Hesaplayıcı</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='32' fill='%239B512C'/%3E%3Ctext x='32' y='40' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='25' fill='%23fff'%3EVY%3C/text%3E%3C/svg%3E" />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,600;0,700;1,600&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    (function(){
+      try {
+        var t = localStorage.getItem('varlikyatirim-theme');
+        if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    })();
+  </script>
   <style>
     :root {
-      --bg: #f8fafc;
-      --card: #ffffff;
-      --text: #1e293b;
-      --muted: #64748b;
-      --border: #e2e8f0;
-      --indigo: #4f46e5;
-      --purple: #7c3aed;
-      --orange: #f97316;
-      --orange-bg: #fff7ed;
-      --orange-border: #fed7aa;
-      --green: #059669;
-      --green-bg: #ecfdf5;
-      --green-border: #a7f3d0;
-      --red: #e11d48;
-      --red-bg: #fff1f2;
-      --red-border: #fecdd3;
+      --bg: #eeeeeb;
+      --surface: #f4f4f1;
+      --card: #f8f8f5;
+      --card2: #ededeb;
+      --border: rgba(43, 50, 54, 0.13);
+      --border2: rgba(43, 50, 54, 0.22);
+      --text: #292f33;
+      --text2: #4d565b;
+      --muted: #687277;
+      --accent: #9B512C;
+      --accent2: #654D3E;
+      --accent3: #D79A6A;
+      --gold: #786B39;
+      --green: #596B3C;
+      --danger: #a83226;
+      --icon-bg: #e8f1ed;
+      --radius: 8px;
+      --shadow: 0 8px 24px rgba(35, 42, 46, 0.07);
+      --font-display: 'Fraunces', Georgia, serif;
+      --font-mono: 'IBM Plex Mono', monospace;
     }
-    * { box-sizing: border-box; }
-    body {
+    html[data-theme="dark"] {
+      --bg: #29231f;
+      --surface: #1e1a17;
+      --card: #332b26;
+      --card2: #3d342d;
+      --border: rgba(128, 100, 72, 0.35);
+      --border2: rgba(210, 138, 84, 0.45);
+      --text: #f3e8da;
+      --text2: #c6b7a6;
+      --muted: #9e8e7e;
+      --accent: #d28a54;
+      --accent2: #e7b77e;
+      --accent3: #8c623e;
+      --gold: #d2b36a;
+      --green: #99bd75;
+      --danger: #e5857b;
+      --icon-bg: #3d342d;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 0;
+      font-family: var(--font-display);
+    }
+    html {
+      scroll-behavior: smooth;
+      -webkit-text-size-adjust: 100%;
+    }
+    body {
       background: var(--bg);
       color: var(--text);
-      line-height: 1.5;
+      font-size: 16px;
+      line-height: 1.65;
+      min-height: 100vh;
+      overflow-x: hidden;
+      padding-bottom: 36px;
     }
-    .container {
-      max-width: 1040px;
-      margin: 0 auto;
-      padding: 20px 16px 48px;
-    }
-    .header {
-      background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 55%, #f97316 100%);
-      color: #fff;
-      padding: 24px;
-      border-radius: 20px;
-      box-shadow: 0 10px 25px -5px rgba(79, 70, 229, 0.25);
-      margin-bottom: 24px;
+
+    /* HEADER */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 200;
+      min-height: 68px;
+      padding: 12px clamp(16px, calc((100vw - 1080px) / 2), 64px);
+      background: rgba(244, 244, 241, 0.96);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      box-shadow: 0 2px 10px rgba(31, 42, 49, 0.025);
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
+      gap: 12px;
     }
-    .header h1 {
-      margin: 0;
-      font-size: 1.5rem;
-      font-weight: 800;
+    html[data-theme="dark"] header,
+    html[data-theme="dark"] .bottom-nav {
+      background: rgba(30, 26, 23, 0.96);
     }
-    .header p {
-      margin: 4px 0 0;
-      font-size: 0.875rem;
-      opacity: 0.9;
+    .logo-wrap {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
     }
-    .nav-tabs {
+    .logo-dot {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      font-weight: 700;
+      color: #fff;
+      flex-shrink: 0;
+    }
+    html[data-theme="dark"] .logo-dot { color: #1e1a17; }
+    .logo-text {
+      font-size: 18px;
+      font-weight: 600;
+      line-height: 1.18;
+      letter-spacing: -0.25px;
+      color: var(--text);
+    }
+    .logo-text small {
+      display: block;
+      margin-top: 2px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .header-badge {
+      background: transparent;
+      border: 1px solid var(--border2);
+      border-radius: 4px;
+      padding: 4px 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text2);
+      white-space: nowrap;
+    }
+    .theme-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      background: var(--surface);
+      border: 1px solid var(--border2);
+      border-radius: 999px;
+      box-shadow: 0 2px 8px rgba(25, 40, 45, 0.06);
+    }
+    .theme-toggle button {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      border: 0;
+      border-radius: 999px;
+      padding: 5px 10px;
+      background: transparent;
+      color: var(--text2);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .theme-toggle button[aria-pressed="true"] {
+      background: var(--accent);
+      color: #fff;
+    }
+    html[data-theme="dark"] .theme-toggle button[aria-pressed="true"] {
+      color: #1e1a17;
+    }
+
+    /* TOP / BOTTOM NAV (DRHALIL STYLE) */
+    .bottom-nav {
+      position: fixed;
+      top: 68px;
+      bottom: auto;
+      left: 0;
+      right: 0;
+      z-index: 180;
+      display: flex;
+      justify-content: center;
+      gap: 4px;
+      height: 49px;
+      padding: 0 14px;
+      background: rgba(244, 244, 241, 0.97);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      box-shadow: 0 5px 14px rgba(31, 42, 49, 0.035);
+    }
+    .bnav-btn {
+      flex: 0 1 auto;
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: 7px;
+      padding: 9px 16px;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: color 0.15s, border-color 0.15s;
+      white-space: nowrap;
+    }
+    .bnav-btn:hover { color: var(--text); }
+    .bnav-btn .ni { font-size: 15px; line-height: 1; }
+    .bnav-btn.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    /* MAIN WRAP & HERO */
+    .main-shell {
+      padding-top: 54px;
+    }
+    .wrap {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 20px 20px 32px;
+    }
+    .hero-strip {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
     }
-    .tab-btn {
-      border: none;
-      padding: 10px 16px;
-      border-radius: 12px;
-      font-weight: 700;
-      font-size: 0.875rem;
-      cursor: pointer;
-      background: rgba(255, 255, 255, 0.2);
-      color: #fff;
-      transition: all 0.2s;
+    .hero-title {
+      font-size: clamp(26px, 3.6vw, 36px);
+      font-weight: 600;
+      line-height: 1.1;
+      letter-spacing: -0.9px;
+      color: var(--text);
     }
-    .tab-btn:hover { background: rgba(255, 255, 255, 0.3); }
-    .tab-btn.active {
-      background: #fff;
-      color: var(--indigo);
-      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12);
+    .hero-title span {
+      font-style: italic;
+      color: var(--accent);
     }
-    .tab-btn.active-orange {
-      background: var(--orange);
-      color: #fff;
-      box-shadow: 0 0 0 2px #fff;
+    .hero-subtitle {
+      font-size: 14px;
+      color: var(--text2);
+      margin-top: 4px;
     }
-    .tab-btn.active-green {
-      background: var(--green);
-      color: #fff;
-      box-shadow: 0 0 0 2px #fff;
+    .hero-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .hero-tag {
+      background: var(--card);
+      border: 1px solid var(--border2);
+      border-radius: 999px;
+      padding: 4px 11px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text2);
+    }
+    .hero-tag.hl {
+      border-color: rgba(155, 81, 44, 0.35);
+      color: var(--accent);
+    }
+
+    /* VIEWS & GRIDS */
+    .view { display: none; animation: fadeUp 0.22s ease; }
+    .view.active { display: block; }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
     }
     .grid-2 {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-      gap: 20px;
-      margin-bottom: 20px;
+      gap: 16px;
+      margin-bottom: 14px;
     }
     .grid-3 {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 16px;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 14px;
     }
+
+    /* CARDS (DRHALIL STYLE) */
     .card {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 20px;
-      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      margin-bottom: 14px;
+      box-shadow: 0 2px 8px rgba(27, 37, 44, 0.025);
+      transition: border-color 0.16s, box-shadow 0.16s;
+    }
+    .card:hover {
+      border-color: var(--border2);
+      box-shadow: var(--shadow);
     }
     .card-title {
-      font-size: 1rem;
-      font-weight: 800;
-      margin: 0 0 16px;
-      color: var(--indigo);
+      font-size: 19px;
+      font-weight: 600;
+      letter-spacing: -0.25px;
+      color: var(--text);
+      margin-bottom: 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
     }
+    .card-title-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .card-title-left::before {
+      content: '';
+      display: inline-block;
+      width: 4px;
+      height: 19px;
+      border-radius: 1px;
+      background: var(--accent3);
+      flex: 0 0 4px;
+    }
+    .category-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      flex: 0 0 28px;
+      border-radius: 8px;
+      background: var(--icon-bg);
+      font-size: 15px;
+      line-height: 1;
+    }
+
+    /* FORMS & INPUTS */
     .form-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -125,490 +356,696 @@
     }
     .form-group label {
       display: block;
-      font-size: 0.78rem;
-      font-weight: 700;
-      color: var(--muted);
-      margin-bottom: 4px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text2);
+      letter-spacing: 0.35px;
+      text-transform: uppercase;
+      margin-bottom: 5px;
     }
     .form-group input, .form-group select {
       width: 100%;
       padding: 10px 12px;
-      border: 1.5px solid #cbd5e1;
-      border-radius: 12px;
-      font-size: 0.95rem;
-      font-weight: 700;
+      background: var(--surface);
+      border: 1px solid var(--border2);
+      border-radius: 6px;
+      font-size: 15px;
+      font-weight: 600;
       color: var(--text);
       outline: none;
+      transition: border-color 0.16s, background 0.16s;
     }
     .form-group input:focus, .form-group select:focus {
-      border-color: var(--indigo);
+      border-color: var(--accent);
+      background: var(--card);
     }
-    .input-orange {
-      border-color: var(--orange) !important;
-      background: var(--orange-bg) !important;
-      color: #c2410c !important;
+    .input-target {
+      border-color: var(--accent3) !important;
+      color: var(--accent) !important;
     }
-    .stake-toggle {
+
+    /* PILL TOGGLES & BUTTONS */
+    .pill-group {
       display: flex;
-      gap: 8px;
+      flex-wrap: wrap;
+      gap: 7px;
       margin-bottom: 14px;
     }
-    .stake-btn {
+    .pill-btn {
       flex: 1;
-      padding: 10px;
-      border-radius: 12px;
-      font-weight: 700;
-      font-size: 0.85rem;
+      border: 1px solid var(--border2);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--text2);
+      padding: 8px 13px;
+      font-size: 13px;
+      font-weight: 600;
       cursor: pointer;
-      border: 1.5px solid #ddd6fe;
-      background: #f5f3ff;
-      color: var(--purple);
+      transition: all 0.15s;
+      white-space: nowrap;
     }
-    .stake-btn.active-purple {
-      background: var(--purple);
+    .pill-btn:hover { border-color: var(--accent); color: var(--text); }
+    .pill-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
       color: #fff;
-      border-color: var(--purple);
     }
-    .stake-btn.active-orange {
-      background: var(--orange);
-      color: #fff;
-      border-color: var(--orange);
+    html[data-theme="dark"] .pill-btn.active { color: #1e1a17; }
+
+    .range-wrap { margin: 10px 0 12px; }
+    .range-wrap input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
     }
-    .range-wrap { margin: 12px 0; }
-    .range-wrap input[type="range"] { width: 100%; accent-color: var(--purple); }
     .range-labels {
       display: flex;
       justify-content: space-between;
-      font-size: 0.75rem;
+      font-size: 11px;
       color: var(--muted);
-      font-weight: 600;
+      margin-top: 2px;
     }
+
     .info-pill {
-      background: #f5f3ff;
-      border: 1px solid #ddd6fe;
-      color: #5b21b6;
-      padding: 10px 14px;
-      border-radius: 12px;
-      font-size: 0.85rem;
-      font-weight: 700;
+      background: var(--card2);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      color: var(--text);
+      padding: 10px 13px;
+      border-radius: 7px;
+      font-size: 13.5px;
+      font-weight: 600;
       display: flex;
       justify-content: space-between;
-      margin-top: 10px;
+      gap: 10px;
+      flex-wrap: wrap;
     }
+
     .save-bar {
       display: flex;
       gap: 8px;
-      margin-top: 16px;
+      margin-top: 14px;
       padding-top: 14px;
-      border-top: 1px dashed var(--border);
+      border-top: 1px solid var(--border);
     }
     .save-bar select {
       flex: 1;
-      padding: 10px;
-      border-radius: 12px;
-      border: 1.5px solid #cbd5e1;
-      font-weight: 700;
-      background: #f8fafc;
+      padding: 9px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border2);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 600;
+      outline: none;
+    }
+
+    .btn {
+      padding: 10px 18px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
     }
     .btn-primary {
-      background: var(--indigo);
+      background: var(--accent);
+      border-color: var(--accent);
       color: #fff;
-      border: none;
-      padding: 10px 18px;
-      border-radius: 12px;
-      font-weight: 700;
-      cursor: pointer;
     }
-    .btn-primary:hover { background: #4338ca; }
-    .btn-green {
-      background: var(--green);
-      color: #fff;
-      border: none;
-      padding: 10px 16px;
-      border-radius: 12px;
-      font-weight: 700;
-      cursor: pointer;
+    html[data-theme="dark"] .btn-primary { color: #1e1a17; }
+    .btn-primary:hover { filter: brightness(0.92); }
+    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-outline {
+      background: transparent;
+      border-color: var(--border2);
+      color: var(--accent);
     }
-    .btn-orange {
-      background: var(--orange);
-      color: #fff;
-      border: none;
-      padding: 8px 14px;
-      border-radius: 10px;
-      font-weight: 700;
-      cursor: pointer;
+    .btn-outline:hover {
+      background: var(--card2);
+      border-color: var(--accent);
     }
+
+    /* SUMMARY METRIC CARDS (.visitor-count-grid STYLE) */
     .stat-card {
-      border-radius: 18px;
-      padding: 20px;
-      border: 2px solid var(--border);
-      background: #fff;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--border2);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      transition: border-color 0.16s, box-shadow 0.16s;
     }
+    .stat-card:hover { border-color: var(--border2); box-shadow: var(--shadow); }
     .stat-card.profit {
-      background: var(--green-bg);
-      border-color: var(--green-border);
-      color: #065f46;
+      border-left-color: var(--green);
+      background: linear-gradient(135deg, var(--card) 0%, rgba(89, 107, 60, 0.08) 100%);
     }
     .stat-card.loss {
-      background: var(--red-bg);
-      border-color: var(--red-border);
-      color: #9f1239;
+      border-left-color: var(--danger);
+      background: linear-gradient(135deg, var(--card) 0%, rgba(168, 50, 38, 0.08) 100%);
     }
     .stat-card.expected {
-      background: var(--orange-bg);
-      border-color: var(--orange-border);
-      color: #9a3412;
+      border-left-color: var(--gold);
+      background: linear-gradient(135deg, var(--card) 0%, rgba(155, 81, 44, 0.07) 100%);
     }
-    .stat-label { font-size: 0.8rem; font-weight: 700; opacity: 0.85; }
-    .stat-main { font-size: 1.65rem; font-weight: 800; margin: 4px 0; }
-    .stat-sub { font-size: 0.9rem; font-weight: 700; }
+    .stat-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .stat-main {
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--text);
+      margin: 4px 0 2px;
+      letter-spacing: -0.4px;
+    }
+    .stat-card.profit .stat-main { color: var(--green); }
+    .stat-card.loss .stat-main { color: var(--danger); }
+    .stat-card.expected .stat-main { color: var(--accent); }
+    .stat-sub { font-size: 13.5px; font-weight: 600; color: var(--text2); }
     .stat-badge {
       display: inline-block;
-      margin-top: 10px;
-      padding: 4px 10px;
-      border-radius: 8px;
-      font-size: 0.8rem;
-      font-weight: 800;
-      background: rgba(255, 255, 255, 0.75);
+      margin-top: 9px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--card2);
+      border: 1px solid var(--border);
+      color: var(--text2);
     }
-    .hidden { display: none; }
+
+    /* TIER ROWS (.link-item STYLE) */
+    .link-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
     .tier-row {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 10px;
-      padding: 12px;
-      background: #f8fafc;
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      margin-bottom: 10px;
+      border-radius: 7px;
+      padding: 10px 13px;
+      transition: border-color 0.16s, background 0.16s;
+    }
+    .tier-row:hover { border-color: var(--border2); background: var(--card2); }
+    .li-icon {
+      width: 28px;
+      height: 28px;
+      flex: 0 0 28px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+      background: var(--icon-bg);
+      font-size: 14px;
     }
     .tier-row select, .tier-row input {
-      padding: 8px 10px;
-      border-radius: 10px;
-      border: 1px solid #cbd5e1;
-      font-weight: 700;
+      padding: 7px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border2);
+      background: var(--card);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 600;
+      outline: none;
     }
+    .tier-row select:focus, .tier-row input:focus { border-color: var(--accent); }
+    .li-del {
+      margin-left: auto;
+      background: none;
+      border: 1px solid transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 14px;
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .li-del:hover {
+      color: var(--danger);
+      border-color: var(--border);
+      background: var(--card);
+    }
+    .btn-add-link {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      width: 100%;
+      margin-top: 10px;
+      padding: 10px 14px;
+      background: transparent;
+      border: 1px dashed var(--border2);
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13.5px;
+      color: var(--accent);
+      font-weight: 600;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .btn-add-link:hover {
+      background: var(--card2);
+      border-color: var(--accent);
+    }
+
+    /* TABLE */
     table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.88rem;
+      font-size: 14px;
     }
     th, td {
-      padding: 12px 10px;
+      padding: 11px 10px;
       text-align: left;
       border-bottom: 1px solid var(--border);
     }
     th {
-      background: #f1f5f9;
-      font-weight: 800;
-      color: #475569;
+      background: var(--card2);
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--muted);
     }
     .badge-green {
-      background: var(--green-bg);
+      background: rgba(89, 107, 60, 0.14);
       color: var(--green);
-      padding: 4px 8px;
-      border-radius: 8px;
-      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 12.5px;
+      display: inline-block;
     }
     .badge-red {
-      background: var(--red-bg);
-      color: var(--red);
-      padding: 4px 8px;
-      border-radius: 8px;
-      font-weight: 800;
+      background: rgba(168, 50, 38, 0.14);
+      color: var(--danger);
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 12.5px;
+      display: inline-block;
     }
-    .toast {
-      position: fixed;
-      bottom: 20px;
-      right: 20px;
-      background: #1e293b;
-      color: #fff;
-      padding: 12px 18px;
-      border-radius: 12px;
-      font-weight: 700;
-      font-size: 0.875rem;
-      box-shadow: 0 10px 25px rgba(0,0,0,0.2);
-      opacity: 0;
-      transform: translateY(10px);
-      transition: all 0.25s;
-      pointer-events: none;
-    }
-    .toast.show { opacity: 1; transform: translateY(0); }
-    .tab-btn.active-purple {
-      background: var(--purple);
-      color: #fff;
-      box-shadow: 0 0 0 2px #fff;
-    }
+
+    /* AI ANALIZ (.bookmark-category-nav + .skeleton + EDITORIAL CARDS) */
     .ai-mode-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-      gap: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
       margin-bottom: 14px;
     }
     .ai-mode-btn {
-      padding: 11px 12px;
-      border-radius: 12px;
-      border: 1.5px solid #ddd6fe;
-      background: #f5f3ff;
-      color: #5b21b6;
-      font-weight: 700;
-      font-size: 0.85rem;
+      flex: 1 1 180px;
+      border: 1px solid var(--border2);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--text2);
+      padding: 8px 13px;
+      font-size: 13px;
+      font-weight: 600;
       cursor: pointer;
-      text-align: left;
+      text-align: center;
       transition: all 0.15s;
     }
+    .ai-mode-btn:hover { border-color: var(--accent); color: var(--text); }
     .ai-mode-btn.selected {
-      background: linear-gradient(135deg, #4f46e5, #7c3aed);
+      background: var(--accent);
+      border-color: var(--accent);
       color: #fff;
-      border-color: var(--purple);
-      box-shadow: 0 4px 12px rgba(124, 58, 237, 0.25);
     }
+    html[data-theme="dark"] .ai-mode-btn.selected { color: #1e1a17; }
     .ai-ask-row {
       display: flex;
       flex-wrap: wrap;
       gap: 10px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
     .ai-ask-row input {
       flex: 1;
       min-width: 240px;
-      padding: 11px 14px;
-      border: 1.5px solid #cbd5e1;
-      border-radius: 12px;
-      font-size: 0.92rem;
-      font-weight: 600;
+      padding: 10px 13px;
+      background: var(--surface);
+      border: 1px solid var(--border2);
+      border-radius: 6px;
+      font-size: 14.5px;
+      color: var(--text);
       outline: none;
     }
-    .ai-ask-row input:focus { border-color: var(--purple); }
-    .btn-purple {
-      background: linear-gradient(135deg, #4f46e5, #7c3aed);
-      color: #fff;
-      border: none;
-      padding: 11px 20px;
-      border-radius: 12px;
-      font-weight: 800;
-      font-size: 0.9rem;
-      cursor: pointer;
-    }
-    .btn-purple:disabled { opacity: 0.65; cursor: not-allowed; }
+    .ai-ask-row input:focus { border-color: var(--accent); background: var(--card); }
     .ai-summary-box {
-      background: #f8fafc;
+      background: var(--card2);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 16px;
-      margin-bottom: 16px;
+      border-left: 3px solid var(--accent);
+      border-radius: 7px;
+      padding: 15px 16px;
+      margin-bottom: 14px;
     }
     .risk-badge {
       display: inline-block;
-      padding: 4px 10px;
+      padding: 3px 10px;
       border-radius: 999px;
-      font-size: 0.78rem;
-      font-weight: 800;
-      margin-left: 8px;
-    }
-    .risk-low { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-border); }
-    .risk-mid { background: var(--orange-bg); color: #c2410c; border: 1px solid var(--orange-border); }
-    .risk-high { background: var(--red-bg); color: var(--red); border: 1px solid var(--red-border); }
-    .ai-list-card {
-      border-radius: 14px;
-      padding: 16px;
+      font-size: 11.5px;
+      font-weight: 700;
+      margin-left: 6px;
       border: 1px solid var(--border);
-      background: #fff;
     }
-    .ai-list-card h4 { margin: 0 0 10px; font-size: 0.92rem; font-weight: 800; }
-    .ai-list-card ul { margin: 0; padding-left: 18px; font-size: 0.88rem; }
-    .ai-list-card li { margin-bottom: 6px; }
+    .risk-low { background: rgba(89, 107, 60, 0.14); color: var(--green); }
+    .risk-mid { background: rgba(155, 81, 44, 0.14); color: var(--accent); }
+    .risk-high { background: rgba(168, 50, 38, 0.14); color: var(--danger); }
+    .ai-list-card {
+      border-radius: 7px;
+      padding: 15px 16px;
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent2);
+      background: var(--surface);
+    }
+    .ai-list-card h4 { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--text); }
+    .ai-list-card ul { margin: 0; padding-left: 18px; font-size: 14px; color: var(--text2); }
+    .ai-list-card li { margin-bottom: 5px; }
+
+    /* SKELETON SHIMMER */
+    @keyframes shimmer {
+      0% { background-position: -400px 0; }
+      100% { background-position: 400px 0; }
+    }
+    .skeleton {
+      background: linear-gradient(90deg, var(--card2) 25%, var(--card) 50%, var(--card2) 75%);
+      background-size: 800px 100%;
+      animation: shimmer 1.4s infinite linear;
+      border-radius: 6px;
+    }
+    .skeleton-line { height: 14px; margin-bottom: 9px; }
+    .skeleton-line.w80 { width: 80%; }
+    .skeleton-line.w60 { width: 60%; }
+    .skeleton-line.w40 { width: 40%; }
+
+    /* TOAST (DRHALIL STYLE) */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: #26333d;
+      color: #fff;
+      border: 1px solid var(--border2);
+      border-radius: 6px;
+      padding: 10px 22px;
+      font-size: 13.5px;
+      font-weight: 600;
+      z-index: 999;
+      opacity: 0;
+      transition: all 0.25s;
+      pointer-events: none;
+      white-space: nowrap;
+      box-shadow: var(--shadow);
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* MOBILE RESPONSIVE (<=700PX BOTTOM DOCKED NAV LIKE DRHALIL) */
+    @media (max-width: 700px) {
+      body { font-size: 15px; padding-bottom: 84px; }
+      header { min-height: 62px; padding: 10px 14px; }
+      .logo-dot { width: 36px; height: 36px; font-size: 13px; }
+      .logo-text { font-size: 15px; }
+      .header-badge { display: none; }
+      .bottom-nav {
+        top: auto;
+        bottom: 0;
+        height: 72px;
+        justify-content: stretch;
+        gap: 0;
+        padding: 4px 2px calc(4px + env(safe-area-inset-bottom, 0));
+        border-bottom: 0;
+        border-top: 1px solid var(--border);
+        box-shadow: 0 -4px 16px rgba(31, 42, 49, 0.05);
+      }
+      .bnav-btn {
+        flex: 1 1 25%;
+        flex-direction: column;
+        gap: 3px;
+        padding: 6px 2px 4px;
+        font-size: 10px;
+        line-height: 1.15;
+        border-bottom: 0;
+        border-top: 2px solid transparent;
+        white-space: normal;
+        text-align: center;
+      }
+      .bnav-btn .ni { font-size: 17px; }
+      .bnav-btn.active { border-bottom: 0; border-top-color: var(--accent); }
+      .main-shell { padding-top: 0; }
+      .wrap { padding: 14px 12px 22px; }
+      .form-grid { grid-template-columns: 1fr; }
+      .toast { bottom: 86px; }
+    }
   </style>
 </head>
 <body>
-  <div class="container">
-    <!-- ÜST BAŞLIK VE MENÜLER -->
-    <div class="header">
-      <div>
-        <h1>Midas Kripto SOL Portföy & Staking Takip</h1>
-        <p>Kâr: Yeşil • Zarar: Kırmızı • Beklenen Hedef: Turuncu • <span id="db-status">Neon Bağlanıyor...</span> • <span id="ai-status">✨ Gemini AI</span></p>
-      </div>
-      <div class="nav-tabs">
-        <button class="tab-btn active" id="tab-btn-calc" onclick="switchTab('calc')">Ana Hesaplayıcı</button>
-        <button class="tab-btn" id="tab-btn-tiered" onclick="switchTab('tiered')">Kademeli Al-Sat</button>
-        <button class="tab-btn" id="tab-btn-records" onclick="switchTab('records')">Ay Sonu Kayıtları (<span id="rec-count">0</span>)</button>
-        <button class="tab-btn" id="tab-btn-ai" onclick="switchTab('ai')">✨ AI Analiz</button>
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo-wrap">
+      <div class="logo-dot">VY</div>
+      <div class="logo-text">Varlık Yatırım<small>Midas SOL Portföy &amp; Staking</small></div>
+    </div>
+    <div class="header-actions">
+      <span class="header-badge" id="db-status">Neon Bağlanıyor...</span>
+      <span class="header-badge" id="ai-status">✨ Gemini AI</span>
+      <div class="theme-toggle" role="group" aria-label="Renk teması">
+        <button type="button" data-theme-choice="light" aria-pressed="true"><span aria-hidden="true">☼</span>Aydınlık</button>
+        <button type="button" data-theme-choice="dark" aria-pressed="false"><span aria-hidden="true">☾</span>Karanlık</button>
       </div>
     </div>
+  </header>
 
-    <!-- SEKME 1: ANA HESAPLAYICI -->
-    <div id="section-calc">
-      <div class="grid-2">
-        <!-- SOL & ANAPARA AYARLARI -->
-        <div class="card">
-          <h2 class="card-title">Başlangıç Anaparası & Piyasa Kurları</h2>
-          <div class="form-grid">
-            <div class="form-group">
-              <label>Başlangıç SOL Adedi</label>
-              <input type="number" id="initialSol" step="0.1" value="20" oninput="recalc()" />
-            </div>
-            <div class="form-group">
-              <label>Giriş Maliyeti (USD)</label>
-              <input type="number" id="entryPriceUsd" step="0.01" value="55.07" oninput="recalc()" />
-            </div>
-            <div class="form-group">
-              <label>Güncel SOL Fiyatı (USD)</label>
-              <input type="number" id="currentPriceUsd" step="0.01" value="55.07" oninput="recalc()" />
-            </div>
-            <div class="form-group">
-              <label style="color:#c2410c;">Beklenen Hedef Fiyat (USD)</label>
-              <input type="number" id="targetPriceUsd" class="input-orange" step="0.5" value="100" oninput="recalc()" />
-            </div>
-            <div class="form-group">
-              <label>Dolar / TL Kuru</label>
-              <input type="number" id="usdTryRate" step="0.01" value="51.27" oninput="recalc()" />
-            </div>
-            <div class="form-group">
-              <label>Midas Komisyon (%)</label>
-              <input type="number" id="commissionRate" step="0.01" value="0.15" oninput="recalc()" />
-            </div>
-          </div>
+  <!-- NAVIGATION (TOP ON DESKTOP, BOTTOM ON MOBILE) -->
+  <nav class="bottom-nav" aria-label="Ana menü">
+    <button class="bnav-btn active" id="tab-btn-calc" onclick="switchTab('calc')"><span class="ni">📊</span><span>Hesaplayıcı</span></button>
+    <button class="bnav-btn" id="tab-btn-tiered" onclick="switchTab('tiered')"><span class="ni">⚖️</span><span>Kademeli Al-Sat</span></button>
+    <button class="bnav-btn" id="tab-btn-records" onclick="switchTab('records')"><span class="ni">🗂️</span><span>Kayıtlar (<span id="rec-count">0</span>)</span></button>
+    <button class="bnav-btn" id="tab-btn-ai" onclick="switchTab('ai')"><span class="ni">✨</span><span>AI Analiz</span></button>
+  </nav>
+
+  <main class="main-shell">
+    <div class="wrap">
+      <div class="hero-strip">
+        <div>
+          <h1 class="hero-title">Midas Kripto <span>SOL Portföy</span></h1>
+          <p class="hero-subtitle">Başlangıç Anaparası · Staking Getirisi · Kademeli Al-Sat · Gemini AI</p>
         </div>
-
-        <!-- STAKING & AY SONU KAYIT -->
-        <div class="card">
-          <h2 class="card-title" style="color:#7c3aed;">Standart Staking Getirisi (Basit Hesap)</h2>
-          <div class="stake-toggle">
-            <button class="stake-btn active-purple" id="btn-rate-5" onclick="setStakeRate(5)">Standart (%5 Yıllık)</button>
-            <button class="stake-btn" id="btn-rate-10" onclick="setStakeRate(10)">2x Kampanya (%10)</button>
-          </div>
-          <div class="range-wrap">
-            <div style="display:flex; justify-content:space-between; font-size:0.85rem; font-weight:700; margin-bottom:6px;">
-              <span>Stake Süresi (Gün):</span>
-              <span style="color:#7c3aed;" id="days-label">30 Gün</span>
-            </div>
-            <input type="range" id="stakingDays" min="1" max="365" value="30" oninput="recalc()" />
-            <div class="range-labels">
-              <span>1 Gün</span><span>16 Gün</span><span>30 Gün</span><span>180 Gün</span><span>365 Gün</span>
-            </div>
-          </div>
-          <div class="info-pill">
-            <span>Kazanılan Staking Ödülü:</span>
-            <span id="earned-sol-label">+0.0822 SOL (Toplam: 20.0822 SOL)</span>
-          </div>
-
-          <div class="save-bar">
-            <select id="selectedMonth">
-              <option>Ocak 2027</option>
-              <option>Şubat 2027</option>
-              <option>Mart 2027</option>
-              <option>Nisan 2027</option>
-              <option>Mayıs 2027</option>
-              <option>Haziran 2027</option>
-              <option>Temmuz 2027</option>
-              <option>Ağustos 2027</option>
-              <option>Eylül 2027</option>
-              <option>Ekim 2027</option>
-              <option>Kasım 2027</option>
-              <option>Aralık 2027</option>
-            </select>
-            <button class="btn-primary" onclick="saveMonthlyRecord()">Durumu Kaydet</button>
-          </div>
+        <div class="hero-tags">
+          <span class="hero-tag hl">Solana (SOL)</span>
+          <span class="hero-tag">Neon Postgres</span>
+          <span class="hero-tag">Gemini AI</span>
         </div>
       </div>
 
-      <!-- SONUÇ KARTLARI -->
-      <div class="grid-3">
-        <!-- 1. ANAPARA -->
-        <div class="stat-card">
-          <div class="stat-label">Başlangıç Anaparası</div>
-          <div class="stat-main" id="card-init-usd">$1.101,40</div>
-          <div class="stat-sub" id="card-init-try">56.469 TL</div>
-          <div class="stat-badge" style="background:#f1f5f9; color:#475569;" id="card-init-desc">20 SOL × $55.07 giriş</div>
+      <!-- SEKME 1: ANA HESAPLAYICI -->
+      <section id="section-calc" class="view active">
+        <div class="grid-2">
+          <!-- SOL & ANAPARA AYARLARI -->
+          <div class="card">
+            <h2 class="card-title">
+              <span class="card-title-left"><span class="category-icon" aria-hidden="true">🪙</span><b>Başlangıç Anaparası &amp; Kurlar</b></span>
+            </h2>
+            <div class="form-grid">
+              <div class="form-group">
+                <label>Başlangıç SOL Adedi</label>
+                <input type="number" id="initialSol" step="0.1" value="20" oninput="recalc()" />
+              </div>
+              <div class="form-group">
+                <label>Giriş Maliyeti (USD)</label>
+                <input type="number" id="entryPriceUsd" step="0.01" value="55.07" oninput="recalc()" />
+              </div>
+              <div class="form-group">
+                <label>Güncel SOL Fiyatı (USD)</label>
+                <input type="number" id="currentPriceUsd" step="0.01" value="55.07" oninput="recalc()" />
+              </div>
+              <div class="form-group">
+                <label>Beklenen Hedef Fiyat (USD)</label>
+                <input type="number" id="targetPriceUsd" class="input-target" step="0.5" value="100" oninput="recalc()" />
+              </div>
+              <div class="form-group">
+                <label>Dolar / TL Kuru</label>
+                <input type="number" id="usdTryRate" step="0.01" value="51.27" oninput="recalc()" />
+              </div>
+              <div class="form-group">
+                <label>Midas Komisyon (%)</label>
+                <input type="number" id="commissionRate" step="0.01" value="0.15" oninput="recalc()" />
+              </div>
+            </div>
+          </div>
+
+          <!-- STAKING & AY SONU KAYIT -->
+          <div class="card">
+            <h2 class="card-title">
+              <span class="card-title-left"><span class="category-icon" aria-hidden="true">⚡</span><b>Staking Getirisi &amp; Kayıt</b></span>
+            </h2>
+            <div class="pill-group">
+              <button type="button" class="pill-btn active" id="btn-rate-5" onclick="setStakeRate(5)">Standart (%5 Yıllık)</button>
+              <button type="button" class="pill-btn" id="btn-rate-10" onclick="setStakeRate(10)">2x Kampanya (%10)</button>
+            </div>
+            <div class="range-wrap">
+              <div style="display:flex; justify-content:space-between; font-size:13.5px; font-weight:600; margin-bottom:4px;">
+                <span>Stake Süresi (Gün):</span>
+                <span style="color:var(--accent);" id="days-label">30 Gün</span>
+              </div>
+              <input type="range" id="stakingDays" min="1" max="365" value="30" oninput="recalc()" />
+              <div class="range-labels">
+                <span>1 Gün</span><span>16 Gün</span><span>30 Gün</span><span>180 Gün</span><span>365 Gün</span>
+              </div>
+            </div>
+            <div class="info-pill">
+              <span>Kazanılan Staking Ödülü</span>
+              <span id="earned-sol-label">+0.0822 SOL (Toplam: 20.0822 SOL)</span>
+            </div>
+
+            <div class="save-bar">
+              <select id="selectedMonth">
+                <option>Ocak 2027</option>
+                <option>Şubat 2027</option>
+                <option>Mart 2027</option>
+                <option>Nisan 2027</option>
+                <option>Mayıs 2027</option>
+                <option>Haziran 2027</option>
+                <option>Temmuz 2027</option>
+                <option>Ağustos 2027</option>
+                <option>Eylül 2027</option>
+                <option>Ekim 2027</option>
+                <option>Kasım 2027</option>
+                <option>Aralık 2027</option>
+              </select>
+              <button type="button" class="btn btn-primary" onclick="saveMonthlyRecord()">💾 Durumu Kaydet</button>
+            </div>
+          </div>
         </div>
 
-        <!-- 2. MEVCUT DURUM -->
-        <div class="stat-card" id="card-current-box">
-          <div class="stat-label">Mevcut Net Durum (Komisyon Sonrası)</div>
-          <div class="stat-main" id="card-curr-usd">$1.104,27</div>
-          <div class="stat-sub" id="card-curr-try">56.616 TL</div>
-          <div class="stat-badge" id="card-curr-diff">Fark: +$2.87 (+%0.26)</div>
-        </div>
-
-        <!-- 3. BEKLENEN HEDEF -->
-        <div class="stat-card expected">
-          <div class="stat-label" id="card-target-title">Beklenen Hedef ($100)</div>
-          <div class="stat-main" id="card-targ-usd">$2.005,21</div>
-          <div class="stat-sub" id="card-targ-try">102.807 TL</div>
-          <div class="stat-badge" id="card-targ-diff">Beklenen Fark: +$903.81 (+%82.06)</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- SEKME 2: KADEMELİ ALIM-SATIM -->
-    <div id="section-tiered" class="hidden">
-      <div class="card">
-        <div class="card-title">
-          <span style="color:#c2410c;">Kademeli Alım-Satım Planlayıcı</span>
-          <button class="btn-orange" onclick="addTier()">+ Yeni Kademe Ekle</button>
-        </div>
-        <div id="tiers-container"></div>
-        <div class="grid-3" style="margin-top:20px;">
+        <!-- SONUÇ KARTLARI -->
+        <div class="grid-3">
           <div class="stat-card">
-            <div class="stat-label">Kalan SOL Bakiyesi</div>
-            <div class="stat-main" style="font-size:1.35rem;" id="tier-rem-sol">0.0000 SOL</div>
+            <div class="stat-label"><span aria-hidden="true">💎</span> Başlangıç Anaparası</div>
+            <div class="stat-main" id="card-init-usd">$1.101,40</div>
+            <div class="stat-sub" id="card-init-try">56.469 TL</div>
+            <div class="stat-badge" id="card-init-desc">20 SOL × $55.07 giriş</div>
           </div>
-          <div class="stat-card">
-            <div class="stat-label">Gerçekleşen Nakit (USD)</div>
-            <div class="stat-main" style="font-size:1.35rem;" id="tier-cash-usd">$0.00</div>
+
+          <div class="stat-card" id="card-current-box">
+            <div class="stat-label"><span aria-hidden="true">💰</span> Mevcut Net Durum (Komisyon Sonrası)</div>
+            <div class="stat-main" id="card-curr-usd">$1.104,27</div>
+            <div class="stat-sub" id="card-curr-try">56.616 TL</div>
+            <div class="stat-badge" id="card-curr-diff">Fark: +$2.87 (+%0.26)</div>
           </div>
-          <div class="stat-card" id="tier-diff-box">
-            <div class="stat-label">Başlangıca Göre Net Fark</div>
-            <div class="stat-main" style="font-size:1.35rem;" id="tier-net-diff">$0.00</div>
+
+          <div class="stat-card expected">
+            <div class="stat-label" id="card-target-title"><span aria-hidden="true">🎯</span> Beklenen Hedef ($100)</div>
+            <div class="stat-main" id="card-targ-usd">$2.005,21</div>
+            <div class="stat-sub" id="card-targ-try">102.807 TL</div>
+            <div class="stat-badge" id="card-targ-diff">Beklenen Fark: +$903.81 (+%82.06)</div>
           </div>
         </div>
-      </div>
+      </section>
+
+      <!-- SEKME 2: KADEMELİ ALIM-SATIM -->
+      <section id="section-tiered" class="view">
+        <div class="card">
+          <div class="card-title">
+            <span class="card-title-left"><span class="category-icon" aria-hidden="true">⚖️</span><b>Kademeli Alım-Satım Planlayıcı</b></span>
+            <button type="button" class="btn btn-outline" onclick="addTier()">＋ Yeni Kademe</button>
+          </div>
+          <div id="tiers-container" class="link-grid"></div>
+          <button type="button" class="btn-add-link" onclick="addTier()">＋ Bu plana yeni alım/satım kademesi ekle</button>
+
+          <div class="grid-3" style="margin-top:16px;">
+            <div class="stat-card">
+              <div class="stat-label">🪙 Kalan SOL Bakiyesi</div>
+              <div class="stat-main" style="font-size:21px;" id="tier-rem-sol">0.0000 SOL</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">💵 Gerçekleşen Nakit (USD)</div>
+              <div class="stat-main" style="font-size:21px;" id="tier-cash-usd">$0.00</div>
+            </div>
+            <div class="stat-card" id="tier-diff-box">
+              <div class="stat-label">📈 Başlangıca Göre Net Fark</div>
+              <div class="stat-main" style="font-size:21px;" id="tier-net-diff">$0.00</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SEKME 3: AY SONU KAYITLARI -->
+      <section id="section-records" class="view">
+        <div class="card">
+          <div class="card-title">
+            <span class="card-title-left"><span class="category-icon" aria-hidden="true">🗂️</span><b>Ay Sonu Portföy Kayıtları</b></span>
+            <button type="button" class="btn btn-outline" onclick="exportCsv()">📄 Excel / CSV İndir</button>
+          </div>
+          <div id="records-table-wrap" style="overflow-x:auto;"></div>
+        </div>
+      </section>
+
+      <!-- SEKME 4: GEMINI AI ANALİZ -->
+      <section id="section-ai" class="view">
+        <div class="card">
+          <div class="card-title">
+            <span class="card-title-left"><span class="category-icon" aria-hidden="true">✨</span><b>Gemini AI Portföy Analizi</b></span>
+            <span class="header-badge">Sunucu Taraflı Güvenli Analiz</span>
+          </div>
+
+          <div class="ai-mode-grid">
+            <button type="button" class="ai-mode-btn selected" id="ai-mode-general" onclick="setAiMode('general')">📊 Genel Portföy &amp; Risk</button>
+            <button type="button" class="ai-mode-btn" id="ai-mode-tiers" onclick="setAiMode('tiers')">⚖️ Kademeli Al-Sat</button>
+            <button type="button" class="ai-mode-btn" id="ai-mode-staking" onclick="setAiMode('staking')">⚡ Staking &amp; Hedef</button>
+            <button type="button" class="ai-mode-btn" id="ai-mode-records" onclick="setAiMode('records')">📈 Performans Trendi</button>
+          </div>
+
+          <div class="ai-ask-row">
+            <input type="text" id="aiCustomQuestion" placeholder="Özel sorunuz (isteğe bağlı) — ör: SOL $45'e düşerse maliyet düşürmek mantıklı mı?" />
+            <button type="button" class="btn btn-primary" id="btn-run-ai" onclick="runAiAnalysis()">✨ Portföyü Analiz Et</button>
+          </div>
+
+          <div id="ai-result-wrap">
+            <p style="color:var(--muted); text-align:center; padding:22px 10px;">
+              Analiz odağını seçip <strong>"✨ Portföyü Analiz Et"</strong> butonuna bastığınızda mevcut SOL pozisyonunuz kısa ve net şekilde özetlenir.
+            </p>
+          </div>
+        </div>
+      </section>
     </div>
-
-    <!-- SEKME 3: AY SONU KAYITLARI -->
-    <div id="section-records" class="hidden">
-      <div class="card">
-        <div class="card-title">
-          <span style="color:#065f46;">Ay Sonu Portföy Performans Kayıtları</span>
-          <button class="btn-green" onclick="exportCsv()">Excel / CSV İndir</button>
-        </div>
-        <div id="records-table-wrap" style="overflow-x:auto;"></div>
-      </div>
-    </div>
-
-    <!-- SEKME 4: GEMINI AI ANALİZ -->
-    <div id="section-ai" class="hidden">
-      <div class="card">
-        <div class="card-title">
-          <span style="color:#5b21b6;">✨ Gemini AI Portföy & Strateji Analizi</span>
-          <span style="font-size:0.78rem; color:#64748b; font-weight:700;">Sunucu Taraflı Güvenli Analiz</span>
-        </div>
-
-        <div class="ai-mode-grid">
-          <button class="ai-mode-btn selected" id="ai-mode-general" onclick="setAiMode('general')">📊 Genel Portföy & Risk</button>
-          <button class="ai-mode-btn" id="ai-mode-tiers" onclick="setAiMode('tiers')">🎯 Kademeli Al-Sat Stratejisi</button>
-          <button class="ai-mode-btn" id="ai-mode-staking" onclick="setAiMode('staking')">⚡ Staking & Hedef Çarpanı</button>
-          <button class="ai-mode-btn" id="ai-mode-records" onclick="setAiMode('records')">📈 Aylık Performans Trendi</button>
-        </div>
-
-        <div class="ai-ask-row">
-          <input type="text" id="aiCustomQuestion" placeholder="Özel sorunuz (isteğe bağlı) — ör: SOL $45'e düşerse maliyet düşürmek mantıklı mı?" />
-          <button class="btn-purple" id="btn-run-ai" onclick="runAiAnalysis()">✨ Gemini AI ile Portföyü Analiz Et</button>
-        </div>
-
-        <div id="ai-result-wrap">
-          <p style="color:#64748b; text-align:center; padding:24px; margin:0;">
-            Yukarıdan analiz odağını seçip <strong>"✨ Gemini AI ile Portföyü Analiz Et"</strong> butonuna bastığınızda mevcut SOL pozisyonunuz, kademeleriniz ve staking planınız yapay zekâ ile değerlendirilir.
-          </p>
-        </div>
-      </div>
-    </div>
-  </div>
+  </main>
 
   <div class="toast" id="toast">İşlem kaydedildi!</div>
 
   <script>
+    /* Theme switcher (mirrors drhalil theme.js) */
+    (function(){
+      const buttons = [...document.querySelectorAll('[data-theme-choice]')];
+      let saved = 'light';
+      try { saved = localStorage.getItem('varlikyatirim-theme') || 'light'; } catch {}
+      function apply(theme) {
+        document.documentElement.dataset.theme = theme;
+        buttons.forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.themeChoice === theme)));
+        try { localStorage.setItem('varlikyatirim-theme', theme); } catch {}
+      }
+      buttons.forEach(btn => btn.addEventListener('click', () => apply(btn.dataset.themeChoice)));
+      apply(saved === 'dark' ? 'dark' : 'light');
+    })();
+
     const DEFAULT_TIERS = [
       { id: 1, type: "SATIŞ", solAmount: 5, priceUsd: 75 },
       { id: 2, type: "SATIŞ", solAmount: 5, priceUsd: 100 },
@@ -667,30 +1104,30 @@
     }
 
     function switchTab(tab) {
-      document.getElementById("section-calc").classList.add("hidden");
-      document.getElementById("section-tiered").classList.add("hidden");
-      document.getElementById("section-records").classList.add("hidden");
-      document.getElementById("section-ai").classList.add("hidden");
+      document.getElementById("section-calc").classList.remove("active");
+      document.getElementById("section-tiered").classList.remove("active");
+      document.getElementById("section-records").classList.remove("active");
+      document.getElementById("section-ai").classList.remove("active");
 
-      document.getElementById("tab-btn-calc").className = "tab-btn";
-      document.getElementById("tab-btn-tiered").className = "tab-btn";
-      document.getElementById("tab-btn-records").className = "tab-btn";
-      document.getElementById("tab-btn-ai").className = "tab-btn";
+      document.getElementById("tab-btn-calc").classList.remove("active");
+      document.getElementById("tab-btn-tiered").classList.remove("active");
+      document.getElementById("tab-btn-records").classList.remove("active");
+      document.getElementById("tab-btn-ai").classList.remove("active");
 
       if (tab === "calc") {
-        document.getElementById("section-calc").classList.remove("hidden");
+        document.getElementById("section-calc").classList.add("active");
         document.getElementById("tab-btn-calc").classList.add("active");
       } else if (tab === "tiered") {
-        document.getElementById("section-tiered").classList.remove("hidden");
-        document.getElementById("tab-btn-tiered").classList.add("active-orange");
+        document.getElementById("section-tiered").classList.add("active");
+        document.getElementById("tab-btn-tiered").classList.add("active");
         renderTiers();
       } else if (tab === "records") {
-        document.getElementById("section-records").classList.remove("hidden");
-        document.getElementById("tab-btn-records").classList.add("active-green");
+        document.getElementById("section-records").classList.add("active");
+        document.getElementById("tab-btn-records").classList.add("active");
         renderRecords();
       } else {
-        document.getElementById("section-ai").classList.remove("hidden");
-        document.getElementById("tab-btn-ai").classList.add("active-purple");
+        document.getElementById("section-ai").classList.add("active");
+        document.getElementById("tab-btn-ai").classList.add("active");
       }
     }
 
@@ -719,7 +1156,13 @@
 
       btn.disabled = true;
       btn.textContent = "Analiz ediliyor...";
-      wrap.innerHTML = `<p style="color:#5b21b6; font-weight:700; text-align:center; padding:24px;">⏳ Gemini AI portföy verilerinizi analiz ediyor...</p>`;
+      wrap.innerHTML = `
+        <div class="ai-summary-box">
+          <div class="skeleton skeleton-line w40"></div>
+          <div class="skeleton skeleton-line w80"></div>
+          <div class="skeleton skeleton-line w60" style="margin-bottom:0;"></div>
+        </div>
+      `;
 
       try {
         const data = await apiRequest("/api/ai-analyze", {
@@ -749,7 +1192,7 @@
         const metricsHtml = (a.metrics || []).map(m => `
           <div class="stat-card" style="padding:14px;">
             <div class="stat-label">${escapeHtml(m.label)}</div>
-            <div class="stat-main" style="font-size:1.15rem; margin:4px 0 0;">${escapeHtml(m.value)}</div>
+            <div class="stat-main" style="font-size:19px; margin:4px 0 0;">${escapeHtml(m.value)}</div>
           </div>
         `).join("");
 
@@ -760,55 +1203,55 @@
             <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
               <strong>Genel Değerlendirme</strong>
               <div>
-                <span style="font-size:0.78rem; color:#64748b;">Risk Seviyesi:</span>
+                <span style="font-size:12px; color:var(--muted);">Risk Seviyesi:</span>
                 <span class="risk-badge ${riskClass}">${escapeHtml(a.riskLevel)}</span>
               </div>
             </div>
-            <p style="margin:0 0 8px;">${escapeHtml(a.summary)}</p>
-            ${a.riskReason ? `<p style="margin:0; font-size:0.86rem; color:#475569;"><strong>Risk Notu:</strong> ${escapeHtml(a.riskReason)}</p>` : ""}
+            <p style="margin:0 0 6px;">${escapeHtml(a.summary)}</p>
+            ${a.riskReason ? `<p style="margin:0; font-size:13.5px; color:var(--text2);"><strong>Risk Notu:</strong> ${escapeHtml(a.riskReason)}</p>` : ""}
           </div>
 
           ${a.customAnswer ? `
-            <div class="ai-summary-box" style="background:#f5f3ff; border-color:#ddd6fe;">
-              <strong style="color:#5b21b6;">💬 Özel Sorunuzun Yanıtı</strong>
+            <div class="ai-summary-box" style="border-left-color:var(--gold);">
+              <strong>💬 Özel Sorunuzun Yanıtı</strong>
               <p style="margin:6px 0 0;">${escapeHtml(a.customAnswer)}</p>
             </div>
           ` : ""}
 
-          ${metricsHtml ? `<div class="grid-3" style="margin-bottom:16px;">${metricsHtml}</div>` : ""}
+          ${metricsHtml ? `<div class="grid-3" style="margin-bottom:14px;">${metricsHtml}</div>` : ""}
 
           <div class="grid-3">
-            <div class="ai-list-card" style="border-color:var(--green-border); background:var(--green-bg);">
-              <h4 style="color:#065f46;">✅ Güçlü Yönler</h4>
+            <div class="ai-list-card" style="border-left-color:var(--green);">
+              <h4>✅ Güçlü Yönler</h4>
               <ul>${listItems(a.strengths)}</ul>
             </div>
-            <div class="ai-list-card" style="border-color:var(--orange-border); background:var(--orange-bg);">
-              <h4 style="color:#9a3412;">⚠️ Dikkat Edilecekler</h4>
+            <div class="ai-list-card" style="border-left-color:var(--accent);">
+              <h4>⚠️ Dikkat Edilecekler</h4>
               <ul>${listItems(a.warnings)}</ul>
             </div>
-            <div class="ai-list-card" style="border-color:#c7d2fe; background:#eef2ff;">
-              <h4 style="color:#3730a3;">💡 Strateji Önerileri</h4>
+            <div class="ai-list-card" style="border-left-color:var(--gold);">
+              <h4>💡 Strateji Önerileri</h4>
               <ul>${listItems(a.recommendations)}</ul>
             </div>
           </div>
 
-          <p style="margin:14px 0 0; font-size:0.78rem; color:#64748b; text-align:right;">
-            Model: ${escapeHtml(data.modelUsed)} • Bilgilendirme amaçlıdır, yatırım tavsiyesi değildir.
+          <p style="margin:12px 0 0; font-size:12px; color:var(--muted); text-align:right;">
+            Model: ${escapeHtml(data.modelUsed)} · Bilgilendirme amaçlıdır, yatırım tavsiyesi değildir.
           </p>
         `;
         showToast("Gemini AI analizi tamamlandı!");
       } catch (err) {
-        wrap.innerHTML = `<div class="ai-summary-box" style="background:var(--red-bg); border-color:var(--red-border); color:#9f1239;"><strong>Analiz Hatası:</strong> ${escapeHtml(err.message)}</div>`;
+        wrap.innerHTML = `<div class="ai-summary-box" style="border-left-color:var(--danger); color:var(--danger);"><strong>Analiz Hatası:</strong> ${escapeHtml(err.message)}</div>`;
       } finally {
         btn.disabled = false;
-        btn.textContent = "✨ Gemini AI ile Portföyü Analiz Et";
+        btn.textContent = "✨ Portföyü Analiz Et";
       }
     }
 
     function applyStakeButtons(rate) {
       stakeRate = rate;
-      document.getElementById("btn-rate-5").className = rate === 5 ? "stake-btn active-purple" : "stake-btn";
-      document.getElementById("btn-rate-10").className = rate === 10 ? "stake-btn active-orange" : "stake-btn";
+      document.getElementById("btn-rate-5").className = rate === 5 ? "pill-btn active" : "pill-btn";
+      document.getElementById("btn-rate-10").className = rate === 10 ? "pill-btn active" : "pill-btn";
     }
 
     function setStakeRate(rate) {
@@ -901,7 +1344,7 @@
       document.getElementById("card-curr-diff").textContent =
         `Fark: ${signC}${fmtUsd(v.currentProfitUsd)} (${signC}%${v.currentProfitPct.toFixed(2)})`;
 
-      document.getElementById("card-target-title").textContent = `Beklenen Hedef ($${v.targetPriceUsd})`;
+      document.getElementById("card-target-title").innerHTML = `<span aria-hidden="true">🎯</span> Beklenen Hedef ($${v.targetPriceUsd})`;
       document.getElementById("card-targ-usd").textContent = fmtUsd(v.targetNetUsd);
       document.getElementById("card-targ-try").textContent = fmtTry(v.targetNetTry);
       const signT = v.targetProfitUsd >= 0 ? "+" : "";
@@ -985,16 +1428,17 @@
       if (!container) return;
       container.innerHTML = tiers.map((t, idx) => `
         <div class="tier-row">
+          <span class="li-icon" aria-hidden="true">${t.type === "SATIŞ" ? "📤" : "📥"}</span>
           <strong>#${idx + 1}</strong>
-          <select onchange="updateTier(${idx}, 'type', this.value)" style="background:${t.type==='SATIŞ'?'#ffe4e6':'#d1fae5'}; color:${t.type==='SATIŞ'?'#be123c':'#047857'};">
+          <select onchange="updateTier(${idx}, 'type', this.value)" style="color:${t.type === 'SATIŞ' ? 'var(--danger)' : 'var(--green)'};">
             <option value="SATIŞ" ${t.type === "SATIŞ" ? "selected" : ""}>SATIŞ</option>
             <option value="ALIM" ${t.type === "ALIM" ? "selected" : ""}>ALIM</option>
           </select>
-          <input type="number" step="0.1" value="${t.solAmount}" onchange="updateTier(${idx}, 'solAmount', this.value)" style="width:95px;" />
-          <span>SOL @</span>
-          <input type="number" step="0.5" value="${t.priceUsd}" onchange="updateTier(${idx}, 'priceUsd', this.value)" style="width:105px;" />
-          <span>USD</span>
-          <button onclick="removeTier(${t.id})" style="margin-left:auto; border:none; background:none; color:#e11d48; font-weight:700; cursor:pointer;">Sil</button>
+          <input type="number" step="0.1" value="${t.solAmount}" onchange="updateTier(${idx}, 'solAmount', this.value)" style="width:92px;" />
+          <span style="color:var(--muted);">SOL @</span>
+          <input type="number" step="0.5" value="${t.priceUsd}" onchange="updateTier(${idx}, 'priceUsd', this.value)" style="width:102px;" />
+          <span style="color:var(--muted);">USD</span>
+          <button type="button" class="li-del" title="Sil" onclick="removeTier(${t.id})">✕</button>
         </div>
       `).join("");
 
@@ -1085,7 +1529,7 @@
     function renderRecords() {
       const wrap = document.getElementById("records-table-wrap");
       if (records.length === 0) {
-        wrap.innerHTML = `<p style="color:#64748b; text-align:center; padding:24px;">Henüz kayıt bulunmuyor. Ana Hesaplayıcı sekmesinden ay seçip "Durumu Kaydet" butonuna basabilirsiniz.</p>`;
+        wrap.innerHTML = `<p style="color:var(--muted); text-align:center; padding:24px;">Henüz kayıt bulunmuyor. Hesaplayıcı sekmesinden ay seçip "💾 Durumu Kaydet" butonuna basabilirsiniz.</p>`;
         return;
       }
       wrap.innerHTML = `
@@ -1107,13 +1551,13 @@
               const s = isPos ? "+" : "";
               return `
                 <tr>
-                  <td><strong>${r.month}</strong></td>
-                  <td>${r.dateSaved}</td>
+                  <td><strong>${escapeHtml(r.month)}</strong></td>
+                  <td>${escapeHtml(r.dateSaved)}</td>
                   <td>$${r.currentPriceUsd}</td>
                   <td>${r.totalSol} SOL</td>
-                  <td><strong>${fmtUsd(r.portfolioUsd)}</strong><br><small style="color:#64748b;">${r.portfolioTry.toLocaleString("tr-TR")} TL</small></td>
+                  <td><strong>${fmtUsd(r.portfolioUsd)}</strong><br><small style="color:var(--muted);">${r.portfolioTry.toLocaleString("tr-TR")} TL</small></td>
                   <td><span class="${isPos ? "badge-green" : "badge-red"}">${s}${fmtUsd(r.diffUsd)} (${s}%${r.diffPct})</span></td>
-                  <td><button onclick="deleteRecord(${r.id})" style="border:none; background:none; color:#e11d48; font-weight:700; cursor:pointer;">Sil</button></td>
+                  <td><button type="button" class="li-del" title="Sil" onclick="deleteRecord(${r.id})">✕</button></td>
                 </tr>
               `;
             }).join("")}
@@ -1184,14 +1628,14 @@
           localStorage.removeItem("midas_sol_html_records");
         }
 
-        statusEl.textContent = "🟢 Neon Postgres Bağlı";
+        statusEl.textContent = "🟢 Neon Bağlı";
       } catch (_err) {
         useApi = false;
         const savedSettings = JSON.parse(localStorage.getItem("midas_sol_html_settings") || "null");
         applySettingsToInputs(savedSettings);
         tiers = JSON.parse(localStorage.getItem("midas_sol_html_tiers") || "null") || [...DEFAULT_TIERS];
         records = JSON.parse(localStorage.getItem("midas_sol_html_records") || "[]");
-        statusEl.textContent = "🟡 Yerel Tarayıcı Hafızası";
+        statusEl.textContent = "🟡 Yerel Hafıza";
       } finally {
         recalc();
         renderRecords();
