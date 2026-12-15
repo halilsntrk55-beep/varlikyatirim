@@ -182,8 +182,8 @@ export async function analyzePortfolioWithGemini(
   const prompt = buildPrompt(payload);
   const models = [
     process.env.GEMINI_MODEL?.trim(),
-    "gemini-3-flash-preview",
-    "gemini-2.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
   ].filter((m): m is string => Boolean(m));
 
   let lastError: unknown;
