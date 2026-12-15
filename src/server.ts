@@ -4,8 +4,12 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { analyzePortfolioWithGemini, AnalyzeRequest, isAiConfigured } from "./ai.js";
 import {
+  AssetItem,
+  bulkUpdateAssetPrices,
   checkHealth,
+  createAsset,
   createTier,
+  deleteAssetById,
   deleteMonthlyRecord,
   deleteTierById,
   ensureSchema,
@@ -13,11 +17,13 @@ import {
   isDatabaseConfigured,
   MonthlyRecord,
   PortfolioSettings,
+  updateAssetById,
   updateSettings,
   updateTierById,
   upsertMonthlyRecord,
 } from "./db.js";
 import { INDEX_HTML } from "./index-html.js";
+import { fetchLiveRates } from "./rates.js";
 
 const PORT = Number(process.env.PORT) || 3000;
 const MAX_BODY_BYTES = 256 * 1024;
@@ -88,6 +94,12 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       return;
     }
 
+    if (method === "GET" && pathname === "/api/rates") {
+      const rates = await fetchLiveRates();
+      sendJson(res, 200, rates, label);
+      return;
+    }
+
     if (method === "GET" && pathname === "/api/ai-status") {
       sendJson(res, 200, { configured: isAiConfigured() }, label);
       return;
@@ -135,6 +147,54 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       const body = await readJsonBody<PortfolioSettings>(req);
       const settings = await updateSettings(body);
       sendJson(res, 200, { settings }, label);
+      return;
+    }
+
+    if (method === "POST" && pathname === "/api/assets") {
+      if (!requireDatabase(res, label)) return;
+      const body = await readJsonBody<Omit<AssetItem, "id">>(req);
+      if (!body.name || !String(body.name).trim()) {
+        sendJson(res, 400, { error: "Varlık adı zorunludur." }, label);
+        return;
+      }
+      const asset = await createAsset(body);
+      sendJson(res, 201, { asset }, label);
+      return;
+    }
+
+    if (method === "POST" && pathname === "/api/assets/bulk-prices") {
+      if (!requireDatabase(res, label)) return;
+      const body = await readJsonBody<{ updates?: Array<{ id: number; unitPrice: number }> }>(req);
+      await bulkUpdateAssetPrices(Array.isArray(body.updates) ? body.updates : []);
+      sendJson(res, 200, { ok: true }, label);
+      return;
+    }
+
+    const assetId = parseId(pathname, "/api/assets/");
+    if (assetId !== null && method === "PUT") {
+      if (!requireDatabase(res, label)) return;
+      const body = await readJsonBody<Omit<AssetItem, "id">>(req);
+      if (!body.name || !String(body.name).trim()) {
+        sendJson(res, 400, { error: "Varlık adı zorunludur." }, label);
+        return;
+      }
+      const asset = await updateAssetById(assetId, body);
+      if (!asset) {
+        sendJson(res, 404, { error: "Varlık bulunamadı." }, label);
+        return;
+      }
+      sendJson(res, 200, { asset }, label);
+      return;
+    }
+
+    if (assetId !== null && method === "DELETE") {
+      if (!requireDatabase(res, label)) return;
+      const deleted = await deleteAssetById(assetId);
+      if (!deleted) {
+        sendJson(res, 404, { error: "Varlık bulunamadı." }, label);
+        return;
+      }
+      sendJson(res, 200, { ok: true }, label);
       return;
     }
 

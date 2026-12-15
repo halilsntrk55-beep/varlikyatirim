@@ -1,11 +1,11 @@
 import dotenv from "dotenv";
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
-import type { MonthlyRecord, PortfolioSettings, PortfolioTier } from "./db.js";
+import type { AssetItem, MonthlyRecord, PortfolioSettings, PortfolioTier } from "./db.js";
 
 dotenv.config({ path: ".env.local" });
 dotenv.config({ path: ".env" });
 
-export type AnalysisMode = "general" | "tiers" | "staking" | "records";
+export type AnalysisMode = "general" | "banks" | "crypto" | "tiers" | "staking" | "records";
 
 export interface ComputedPortfolio {
   initialTotalUsd: number;
@@ -23,6 +23,14 @@ export interface ComputedPortfolio {
   targetProfitPct: number;
 }
 
+export interface PortfolioTotals {
+  totalTry: number;
+  totalUsd: number;
+  bankTry: number;
+  cryptoTry: number;
+  goldOtherTry: number;
+}
+
 export interface AnalyzeRequest {
   mode: AnalysisMode;
   customQuestion?: string;
@@ -30,6 +38,8 @@ export interface AnalyzeRequest {
   computed?: Partial<ComputedPortfolio>;
   tiers: PortfolioTier[];
   records: MonthlyRecord[];
+  assets?: AssetItem[];
+  totals?: PortfolioTotals;
 }
 
 export interface PortfolioAiAnalysis {
@@ -50,7 +60,9 @@ interface ModelCandidate {
 }
 
 const MODE_LABELS: Record<AnalysisMode, string> = {
-  general: "Genel Portföy & Risk",
+  general: "Genel Varlık Dağılımı & Risk",
+  banks: "Bankalar & Nakit Akışı",
+  crypto: "Kripto Portföyü & SOL Staking",
   tiers: "Kademeli Al-Sat Stratejisi",
   staking: "Staking & Hedef Çarpanı",
   records: "Aylık Performans Trendi",
@@ -69,6 +81,10 @@ interface DeterministicMetrics {
 
 export function isAiConfigured(): boolean {
   return Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0);
+}
+
+function fmtTryShort(val: number): string {
+  return `${Math.round(val).toLocaleString("tr-TR")} TL`;
 }
 
 function computeDeterministicMetrics(payload: AnalyzeRequest): DeterministicMetrics {
@@ -97,6 +113,34 @@ function computeDeterministicMetrics(payload: AnalyzeRequest): DeterministicMetr
   const targetProfitPct = initialUsd > 0 ? (targetProfitUsd / initialUsd) * 100 : 0;
 
   const signT = targetProfitUsd >= 0 ? "+" : "";
+  const totals = payload.totals;
+
+  const cards: Array<{ label: string; value: string }> = totals && totals.totalTry > 0
+    ? [
+        {
+          label: "Toplam Net Varlık",
+          value: `${fmtTryShort(totals.totalTry)} ($${Math.round(totals.totalUsd).toLocaleString("tr-TR")})`,
+        },
+        {
+          label: "Dağılım (Banka / Kripto / Altın)",
+          value: `%${Math.round((totals.bankTry / totals.totalTry) * 100)} / %${Math.round(
+            (totals.cryptoTry / totals.totalTry) * 100
+          )} / %${Math.round((totals.goldOtherTry / totals.totalTry) * 100)}`,
+        },
+        {
+          label: `SOL Başabaş / Hedef ($${targetPriceUsd})`,
+          value: `$${breakevenUsd.toFixed(2)} · ${signT}$${targetProfitUsd.toFixed(0)}`,
+        },
+      ]
+    : [
+        { label: "Başabaş Fiyatı", value: `$${breakevenUsd.toFixed(2)}` },
+        { label: "Stake Sonrası SOL", value: `${totalSol.toFixed(4)} SOL (+${earnedSol.toFixed(4)})` },
+        {
+          label: `Hedef Net Kâr ($${targetPriceUsd})`,
+          value: `${signT}$${targetProfitUsd.toFixed(2)} (${signT}%${targetProfitPct.toFixed(1)})`,
+        },
+      ];
+
   return {
     breakevenUsd,
     earnedSol,
@@ -105,14 +149,7 @@ function computeDeterministicMetrics(payload: AnalyzeRequest): DeterministicMetr
     currentProfitPct,
     targetProfitUsd,
     targetProfitPct,
-    cards: [
-      { label: "Başabaş Fiyatı", value: `$${breakevenUsd.toFixed(2)}` },
-      { label: "Stake Sonrası SOL", value: `${totalSol.toFixed(4)} SOL (+${earnedSol.toFixed(4)})` },
-      {
-        label: `Hedef Net Kâr ($${targetPriceUsd})`,
-        value: `${signT}$${targetProfitUsd.toFixed(2)} (${signT}%${targetProfitPct.toFixed(1)})`,
-      },
-    ],
+    cards,
   };
 }
 
@@ -123,21 +160,36 @@ function buildPrompt(payload: AnalyzeRequest, metrics: DeterministicMetrics): st
     .slice(0, 8)
     .map((t) => `${t.type} ${t.solAmount}@$${t.priceUsd}`)
     .join(", ");
+  const assets = (Array.isArray(payload.assets) ? payload.assets : [])
+    .slice(0, 16)
+    .map((a) => `${a.category}:${a.institution || "-"} ${a.name}(${a.quantity} ${a.symbol}@${a.unitPrice}${a.currency})`)
+    .join("; ");
   const records = (Array.isArray(payload.records) ? payload.records : [])
     .slice(0, 6)
     .map((r) => `${r.month}:$${r.portfolioUsd}(${r.diffPct}%)`)
     .join(", ");
+  const totalsText = payload.totals
+    ? `ToplamVarlık=${Math.round(payload.totals.totalTry)}TL ($${Math.round(payload.totals.totalUsd)}), Banka=${Math.round(
+        payload.totals.bankTry
+      )}TL, Kripto=${Math.round(payload.totals.cryptoTry)}TL, AltınDiğer=${Math.round(
+        payload.totals.goldOtherTry
+      )}TL.`
+    : "";
   const q = (payload.customQuestion || "").trim();
 
   return [
-    "Midas Kripto SOL portföy analistisin. Çok kısa, net ve doğrudan Türkçe yaz. Uzun paragraf YAZMA.",
+    "Kişisel varlık ve kripto portföy analistisin. Çok kısa, net ve doğrudan Türkçe yaz. Uzun paragraf YAZMA.",
     `Odak: ${MODE_LABELS[mode]}`,
-    `Pozisyon: ${s.initialSol} SOL, Giriş $${s.entryPriceUsd}, Güncel $${s.currentPriceUsd}, Hedef $${s.targetPriceUsd}, Başabaş $${metrics.breakevenUsd.toFixed(2)}, Güncel Kâr $${metrics.currentProfitUsd.toFixed(2)} (%${metrics.currentProfitPct.toFixed(1)}), Komisyon %${s.commissionRate}, Stake %${s.stakeRate}/${s.stakingDays}g (+${metrics.earnedSol.toFixed(4)} SOL).`,
+    totalsText,
+    `VarlıkKalemleri: ${assets || "Yok"}`,
+    `MidasSOL: ${s.initialSol} SOL, Giriş $${s.entryPriceUsd}, Güncel $${s.currentPriceUsd}, Hedef $${s.targetPriceUsd}, Başabaş $${metrics.breakevenUsd.toFixed(2)}, Kâr $${metrics.currentProfitUsd.toFixed(2)} (%${metrics.currentProfitPct.toFixed(1)}), Stake %${s.stakeRate}/${s.stakingDays}g (+${metrics.earnedSol.toFixed(4)} SOL).`,
     `Kademeler: ${tiers || "Yok"}`,
     `Kayıtlar: ${records || "Yok"}`,
     q ? `Soru: ${q}` : "Soru: Yok",
     'Sadece geçerli JSON döndür: {"summary":"1-2 kısa cümle (maks 25 kelime)","riskLevel":"DÜŞÜK|ORTA|YÜKSEK","riskReason":"tek kısa cümle (maks 12 kelime)","strengths":["kısa madde 1","kısa madde 2"],"warnings":["kısa madde 1","kısa madde 2"],"recommendations":["kısa net aksiyon 1","kısa net aksiyon 2"],"customAnswer":"soru varsa 1-2 kısa cümle, yoksa boş string"}',
-  ].join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 function extractJsonObject(text: string): Partial<PortfolioAiAnalysis> {
@@ -286,7 +338,7 @@ export async function analyzePortfolioWithGemini(
 
   return await new Promise((resolve, reject) => {
     let settled = false;
-    let completedErrors: unknown[] = [];
+    const completedErrors: unknown[] = [];
 
     const clearStagger = () => {
       if (staggerTimer) {
