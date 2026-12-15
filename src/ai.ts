@@ -160,9 +160,20 @@ function normalizeAnalysis(raw: Partial<PortfolioAiAnalysis>): PortfolioAiAnalys
   };
 }
 
-function isModelNotFoundError(err: unknown): boolean {
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isRetryableOrFallbackError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
-  return /404|not found|is not found for API version|unsupported/i.test(msg);
+  return /404|not found|unsupported|503|UNAVAILABLE|high demand|overloaded|429|RESOURCE_EXHAUSTED/i.test(
+    msg
+  );
+}
+
+function isTransientHighDemandError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /503|UNAVAILABLE|high demand|overloaded|429|RESOURCE_EXHAUSTED/i.test(msg);
 }
 
 /**
@@ -180,16 +191,32 @@ export async function analyzePortfolioWithGemini(
 
   const ai = new GoogleGenAI({ apiKey });
   const prompt = buildPrompt(payload);
-  const models = [
-    process.env.GEMINI_MODEL?.trim(),
-    "gemini-3.5-flash-lite",
-    "gemini-3.5-flash",
-  ].filter((m): m is string => Boolean(m));
+  const models = Array.from(
+    new Set(
+      [
+        process.env.GEMINI_MODEL?.trim(),
+        "gemini-3.5-flash-lite",
+        "gemini-flash-latest",
+        "gemini-3.5-flash",
+        "gemini-flash-lite-latest",
+      ].filter((m): m is string => Boolean(m))
+    )
+  );
 
+  const attempts = [...models, models[0]];
   let lastError: unknown;
-  for (let i = 0; i < models.length; i++) {
-    const model = models[i];
+
+  for (let i = 0; i < attempts.length; i++) {
+    const model = attempts[i];
+    const isFinalExtraRetry = i === attempts.length - 1;
+    if (isFinalExtraRetry && (!lastError || !isTransientHighDemandError(lastError))) {
+      break;
+    }
+
     try {
+      if (isFinalExtraRetry) {
+        await sleep(1500);
+      }
       const response = await ai.models.generateContent({
         model,
         contents: prompt,
@@ -209,12 +236,25 @@ export async function analyzePortfolioWithGemini(
       };
     } catch (err) {
       lastError = err;
-      if (i < models.length - 1 && isModelNotFoundError(err)) {
+      if (i < attempts.length - 1 && isRetryableOrFallbackError(err)) {
+        if (isTransientHighDemandError(err)) {
+          await sleep(1000);
+        }
         continue;
+      }
+      if (isTransientHighDemandError(err)) {
+        throw new Error(
+          "Gemini AI sunucularında anlık yoğunluk var (503). Lütfen birkaç saniye sonra tekrar deneyin."
+        );
       }
       throw err;
     }
   }
 
+  if (lastError && isTransientHighDemandError(lastError)) {
+    throw new Error(
+      "Gemini AI sunucularında anlık yoğunluk var (503). Lütfen birkaç saniye sonra tekrar deneyin."
+    );
+  }
   throw lastError instanceof Error ? lastError : new Error("Gemini API çağrısı başarısız oldu.");
 }
