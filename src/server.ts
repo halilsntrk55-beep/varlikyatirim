@@ -1,13 +1,17 @@
 import http, { IncomingMessage, ServerResponse } from "node:http";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { analyzePortfolioWithGemini, AnalyzeRequest, isAiConfigured } from "./ai.js";
 import {
   checkHealth,
   createTier,
   deleteMonthlyRecord,
   deleteTierById,
+  ensureSchema,
   getFullState,
-  initSchema,
+  isDatabaseConfigured,
   MonthlyRecord,
   PortfolioSettings,
   updateSettings,
@@ -16,7 +20,23 @@ import {
 } from "./db.js";
 
 const PORT = Number(process.env.PORT) || 3000;
-const HTML_PATH = path.resolve(process.cwd(), "index.html");
+const MAX_BODY_BYTES = 256 * 1024;
+
+function resolveHtmlPath(): string {
+  const candidates = [
+    fileURLToPath(new URL("../index.html", import.meta.url)),
+    fileURLToPath(new URL("../../index.html", import.meta.url)),
+    path.resolve(process.cwd(), "index.html"),
+  ];
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return candidates[0];
+}
+
+const HTML_PATH = resolveHtmlPath();
 
 function sendJson(res: ServerResponse, status: number, payload: unknown, logLabel: string) {
   console.log(`[API] ${logLabel} -> ${status}`);
@@ -26,8 +46,14 @@ function sendJson(res: ServerResponse, status: number, payload: unknown, logLabe
 
 async function readJsonBody<T>(req: IncomingMessage): Promise<T> {
   const chunks: Buffer[] = [];
+  let totalBytes = 0;
   for await (const chunk of req) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    totalBytes += buf.length;
+    if (totalBytes > MAX_BODY_BYTES) {
+      throw new Error("İstek boyutu sınırı aşıldı.");
+    }
+    chunks.push(buf);
   }
   const raw = Buffer.concat(chunks).toString("utf8").trim();
   if (!raw) {
@@ -41,6 +67,19 @@ function parseId(pathname: string, prefix: string): number | null {
   const rawId = pathname.slice(prefix.length);
   const id = Number(rawId);
   return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+function requireDatabase(res: ServerResponse, label: string): boolean {
+  if (!isDatabaseConfigured()) {
+    sendJson(
+      res,
+      503,
+      { configured: false, error: "DATABASE_URL tanımlı değil." },
+      label
+    );
+    return false;
+  }
+  return true;
 }
 
 async function handleRequest(req: IncomingMessage, res: ServerResponse) {
@@ -61,19 +100,50 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       return;
     }
 
+    if (method === "GET" && pathname === "/api/ai-status") {
+      sendJson(res, 200, { configured: isAiConfigured() }, label);
+      return;
+    }
+
+    if (method === "POST" && pathname === "/api/ai-analyze") {
+      if (!isAiConfigured()) {
+        sendJson(
+          res,
+          503,
+          {
+            error:
+              "GEMINI_API_KEY tanımlı değil. Vercel Environment Variables veya .env.local dosyasına ekleyin.",
+          },
+          label
+        );
+        return;
+      }
+      const body = await readJsonBody<AnalyzeRequest>(req);
+      if (!body || !body.settings) {
+        sendJson(res, 400, { error: "Portföy verisi (settings) zorunludur." }, label);
+        return;
+      }
+      const result = await analyzePortfolioWithGemini(body);
+      sendJson(res, 200, { ok: true, ...result }, label);
+      return;
+    }
+
     if (method === "GET" && pathname === "/api/health") {
+      if (!requireDatabase(res, label)) return;
       const health = await checkHealth();
       sendJson(res, 200, health, label);
       return;
     }
 
     if (method === "GET" && pathname === "/api/state") {
+      if (!requireDatabase(res, label)) return;
       const state = await getFullState();
       sendJson(res, 200, state, label);
       return;
     }
 
     if (method === "PUT" && pathname === "/api/settings") {
+      if (!requireDatabase(res, label)) return;
       const body = await readJsonBody<PortfolioSettings>(req);
       const settings = await updateSettings(body);
       sendJson(res, 200, { settings }, label);
@@ -81,6 +151,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     }
 
     if (method === "POST" && pathname === "/api/tiers") {
+      if (!requireDatabase(res, label)) return;
       const body = await readJsonBody<{ type: "SATIŞ" | "ALIM"; solAmount: number; priceUsd: number }>(req);
       const tier = await createTier(body);
       sendJson(res, 201, { tier }, label);
@@ -89,6 +160,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
 
     const tierId = parseId(pathname, "/api/tiers/");
     if (tierId !== null && method === "PUT") {
+      if (!requireDatabase(res, label)) return;
       const body = await readJsonBody<{ type: "SATIŞ" | "ALIM"; solAmount: number; priceUsd: number }>(req);
       const tier = await updateTierById(tierId, body);
       if (!tier) {
@@ -100,6 +172,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     }
 
     if (tierId !== null && method === "DELETE") {
+      if (!requireDatabase(res, label)) return;
       const deleted = await deleteTierById(tierId);
       if (!deleted) {
         sendJson(res, 404, { error: "Kademe bulunamadı" }, label);
@@ -110,6 +183,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     }
 
     if (method === "POST" && pathname === "/api/records") {
+      if (!requireDatabase(res, label)) return;
       const body = await readJsonBody<Omit<MonthlyRecord, "id">>(req);
       if (!body.month) {
         sendJson(res, 400, { error: "Ay bilgisi zorunludur" }, label);
@@ -122,6 +196,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
 
     const recordId = parseId(pathname, "/api/records/");
     if (recordId !== null && method === "DELETE") {
+      if (!requireDatabase(res, label)) return;
       const deleted = await deleteMonthlyRecord(recordId);
       if (!deleted) {
         sendJson(res, 404, { error: "Kayıt bulunamadı" }, label);
@@ -139,20 +214,18 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
   }
 }
 
-async function start() {
-  await initSchema();
-  const health = await checkHealth();
-  const server = http.createServer((req, res) => {
-    void handleRequest(req, res);
-  });
-  server.listen(PORT, () => {
-    console.log(
-      `Server running at http://localhost:${PORT} (Neon Postgres connected: ${health.database})`
-    );
+const server = http.createServer((req, res) => {
+  void handleRequest(req, res);
+});
+
+server.listen(PORT, () => {
+  console.log(`Server running at http://localhost:${PORT}`);
+});
+
+if (isDatabaseConfigured()) {
+  ensureSchema().catch((err) => {
+    console.error("Neon schema init warning:", err instanceof Error ? err.message : String(err));
   });
 }
 
-start().catch((err) => {
-  console.error("Failed to start server:", err);
-  process.exit(1);
-});
+export default server;

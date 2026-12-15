@@ -335,6 +335,90 @@
       pointer-events: none;
     }
     .toast.show { opacity: 1; transform: translateY(0); }
+    .tab-btn.active-purple {
+      background: var(--purple);
+      color: #fff;
+      box-shadow: 0 0 0 2px #fff;
+    }
+    .ai-mode-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .ai-mode-btn {
+      padding: 11px 12px;
+      border-radius: 12px;
+      border: 1.5px solid #ddd6fe;
+      background: #f5f3ff;
+      color: #5b21b6;
+      font-weight: 700;
+      font-size: 0.85rem;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.15s;
+    }
+    .ai-mode-btn.selected {
+      background: linear-gradient(135deg, #4f46e5, #7c3aed);
+      color: #fff;
+      border-color: var(--purple);
+      box-shadow: 0 4px 12px rgba(124, 58, 237, 0.25);
+    }
+    .ai-ask-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .ai-ask-row input {
+      flex: 1;
+      min-width: 240px;
+      padding: 11px 14px;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 12px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      outline: none;
+    }
+    .ai-ask-row input:focus { border-color: var(--purple); }
+    .btn-purple {
+      background: linear-gradient(135deg, #4f46e5, #7c3aed);
+      color: #fff;
+      border: none;
+      padding: 11px 20px;
+      border-radius: 12px;
+      font-weight: 800;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    .btn-purple:disabled { opacity: 0.65; cursor: not-allowed; }
+    .ai-summary-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .risk-badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      margin-left: 8px;
+    }
+    .risk-low { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-border); }
+    .risk-mid { background: var(--orange-bg); color: #c2410c; border: 1px solid var(--orange-border); }
+    .risk-high { background: var(--red-bg); color: var(--red); border: 1px solid var(--red-border); }
+    .ai-list-card {
+      border-radius: 14px;
+      padding: 16px;
+      border: 1px solid var(--border);
+      background: #fff;
+    }
+    .ai-list-card h4 { margin: 0 0 10px; font-size: 0.92rem; font-weight: 800; }
+    .ai-list-card ul { margin: 0; padding-left: 18px; font-size: 0.88rem; }
+    .ai-list-card li { margin-bottom: 6px; }
   </style>
 </head>
 <body>
@@ -343,12 +427,13 @@
     <div class="header">
       <div>
         <h1>Midas Kripto SOL Portföy & Staking Takip</h1>
-        <p>Kâr: Yeşil • Zarar: Kırmızı • Beklenen Hedef: Turuncu • <span id="db-status">Neon Bağlanıyor...</span></p>
+        <p>Kâr: Yeşil • Zarar: Kırmızı • Beklenen Hedef: Turuncu • <span id="db-status">Neon Bağlanıyor...</span> • <span id="ai-status">✨ Gemini AI</span></p>
       </div>
       <div class="nav-tabs">
         <button class="tab-btn active" id="tab-btn-calc" onclick="switchTab('calc')">Ana Hesaplayıcı</button>
         <button class="tab-btn" id="tab-btn-tiered" onclick="switchTab('tiered')">Kademeli Al-Sat</button>
         <button class="tab-btn" id="tab-btn-records" onclick="switchTab('records')">Ay Sonu Kayıtları (<span id="rec-count">0</span>)</button>
+        <button class="tab-btn" id="tab-btn-ai" onclick="switchTab('ai')">✨ AI Analiz</button>
       </div>
     </div>
 
@@ -491,6 +576,34 @@
         <div id="records-table-wrap" style="overflow-x:auto;"></div>
       </div>
     </div>
+
+    <!-- SEKME 4: GEMINI AI ANALİZ -->
+    <div id="section-ai" class="hidden">
+      <div class="card">
+        <div class="card-title">
+          <span style="color:#5b21b6;">✨ Gemini AI Portföy & Strateji Analizi</span>
+          <span style="font-size:0.78rem; color:#64748b; font-weight:700;">Sunucu Taraflı Güvenli Analiz</span>
+        </div>
+
+        <div class="ai-mode-grid">
+          <button class="ai-mode-btn selected" id="ai-mode-general" onclick="setAiMode('general')">📊 Genel Portföy & Risk</button>
+          <button class="ai-mode-btn" id="ai-mode-tiers" onclick="setAiMode('tiers')">🎯 Kademeli Al-Sat Stratejisi</button>
+          <button class="ai-mode-btn" id="ai-mode-staking" onclick="setAiMode('staking')">⚡ Staking & Hedef Çarpanı</button>
+          <button class="ai-mode-btn" id="ai-mode-records" onclick="setAiMode('records')">📈 Aylık Performans Trendi</button>
+        </div>
+
+        <div class="ai-ask-row">
+          <input type="text" id="aiCustomQuestion" placeholder="Özel sorunuz (isteğe bağlı) — ör: SOL $45'e düşerse maliyet düşürmek mantıklı mı?" />
+          <button class="btn-purple" id="btn-run-ai" onclick="runAiAnalysis()">✨ Gemini AI ile Portföyü Analiz Et</button>
+        </div>
+
+        <div id="ai-result-wrap">
+          <p style="color:#64748b; text-align:center; padding:24px; margin:0;">
+            Yukarıdan analiz odağını seçip <strong>"✨ Gemini AI ile Portföyü Analiz Et"</strong> butonuna bastığınızda mevcut SOL pozisyonunuz, kademeleriniz ve staking planınız yapay zekâ ile değerlendirilir.
+          </p>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div class="toast" id="toast">İşlem kaydedildi!</div>
@@ -507,6 +620,7 @@
     let records = [];
     let isHydrating = true;
     let settingsTimer = null;
+    let selectedAiMode = "general";
 
     function showToast(msg) {
       const t = document.getElementById("toast");
@@ -543,10 +657,12 @@
       document.getElementById("section-calc").classList.add("hidden");
       document.getElementById("section-tiered").classList.add("hidden");
       document.getElementById("section-records").classList.add("hidden");
+      document.getElementById("section-ai").classList.add("hidden");
 
       document.getElementById("tab-btn-calc").className = "tab-btn";
       document.getElementById("tab-btn-tiered").className = "tab-btn";
       document.getElementById("tab-btn-records").className = "tab-btn";
+      document.getElementById("tab-btn-ai").className = "tab-btn";
 
       if (tab === "calc") {
         document.getElementById("section-calc").classList.remove("hidden");
@@ -555,10 +671,123 @@
         document.getElementById("section-tiered").classList.remove("hidden");
         document.getElementById("tab-btn-tiered").classList.add("active-orange");
         renderTiers();
-      } else {
+      } else if (tab === "records") {
         document.getElementById("section-records").classList.remove("hidden");
         document.getElementById("tab-btn-records").classList.add("active-green");
         renderRecords();
+      } else {
+        document.getElementById("section-ai").classList.remove("hidden");
+        document.getElementById("tab-btn-ai").classList.add("active-purple");
+      }
+    }
+
+    function setAiMode(mode) {
+      selectedAiMode = mode;
+      ["general", "tiers", "staking", "records"].forEach(m => {
+        const el = document.getElementById(`ai-mode-${m}`);
+        if (el) el.className = m === mode ? "ai-mode-btn selected" : "ai-mode-btn";
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    async function runAiAnalysis() {
+      const btn = document.getElementById("btn-run-ai");
+      const wrap = document.getElementById("ai-result-wrap");
+      const v = getValues();
+      const customQuestion = document.getElementById("aiCustomQuestion").value.trim();
+
+      btn.disabled = true;
+      btn.textContent = "Analiz ediliyor...";
+      wrap.innerHTML = `<p style="color:#5b21b6; font-weight:700; text-align:center; padding:24px;">⏳ Gemini AI portföy verilerinizi analiz ediyor...</p>`;
+
+      try {
+        const data = await apiRequest("/api/ai-analyze", {
+          method: "POST",
+          body: JSON.stringify({
+            mode: selectedAiMode,
+            customQuestion,
+            settings: {
+              initialSol: v.initialSol,
+              entryPriceUsd: v.entryPriceUsd,
+              currentPriceUsd: v.currentPriceUsd,
+              targetPriceUsd: v.targetPriceUsd,
+              usdTryRate: v.usdTryRate,
+              commissionRate: v.commissionRate,
+              stakeRate,
+              stakingDays: v.stakingDays,
+            },
+            computed: v,
+            tiers,
+            records,
+          }),
+        });
+
+        const a = data.analysis;
+        const riskClass = a.riskLevel === "DÜŞÜK" ? "risk-low" : a.riskLevel === "YÜKSEK" ? "risk-high" : "risk-mid";
+        const metricsHtml = (a.metrics || []).map(m => `
+          <div class="stat-card" style="padding:14px;">
+            <div class="stat-label">${escapeHtml(m.label)}</div>
+            <div class="stat-main" style="font-size:1.15rem; margin:4px 0 0;">${escapeHtml(m.value)}</div>
+          </div>
+        `).join("");
+
+        const listItems = (items) => (items || []).map(item => `<li>${escapeHtml(item)}</li>`).join("");
+
+        wrap.innerHTML = `
+          <div class="ai-summary-box">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
+              <strong>Genel Değerlendirme</strong>
+              <div>
+                <span style="font-size:0.78rem; color:#64748b;">Risk Seviyesi:</span>
+                <span class="risk-badge ${riskClass}">${escapeHtml(a.riskLevel)}</span>
+              </div>
+            </div>
+            <p style="margin:0 0 8px;">${escapeHtml(a.summary)}</p>
+            ${a.riskReason ? `<p style="margin:0; font-size:0.86rem; color:#475569;"><strong>Risk Notu:</strong> ${escapeHtml(a.riskReason)}</p>` : ""}
+          </div>
+
+          ${a.customAnswer ? `
+            <div class="ai-summary-box" style="background:#f5f3ff; border-color:#ddd6fe;">
+              <strong style="color:#5b21b6;">💬 Özel Sorunuzun Yanıtı</strong>
+              <p style="margin:6px 0 0;">${escapeHtml(a.customAnswer)}</p>
+            </div>
+          ` : ""}
+
+          ${metricsHtml ? `<div class="grid-3" style="margin-bottom:16px;">${metricsHtml}</div>` : ""}
+
+          <div class="grid-3">
+            <div class="ai-list-card" style="border-color:var(--green-border); background:var(--green-bg);">
+              <h4 style="color:#065f46;">✅ Güçlü Yönler</h4>
+              <ul>${listItems(a.strengths)}</ul>
+            </div>
+            <div class="ai-list-card" style="border-color:var(--orange-border); background:var(--orange-bg);">
+              <h4 style="color:#9a3412;">⚠️ Dikkat Edilecekler</h4>
+              <ul>${listItems(a.warnings)}</ul>
+            </div>
+            <div class="ai-list-card" style="border-color:#c7d2fe; background:#eef2ff;">
+              <h4 style="color:#3730a3;">💡 Strateji Önerileri</h4>
+              <ul>${listItems(a.recommendations)}</ul>
+            </div>
+          </div>
+
+          <p style="margin:14px 0 0; font-size:0.78rem; color:#64748b; text-align:right;">
+            Model: ${escapeHtml(data.modelUsed)} • Bilgilendirme amaçlıdır, yatırım tavsiyesi değildir.
+          </p>
+        `;
+        showToast("Gemini AI analizi tamamlandı!");
+      } catch (err) {
+        wrap.innerHTML = `<div class="ai-summary-box" style="background:var(--red-bg); border-color:var(--red-border); color:#9f1239;"><strong>Analiz Hatası:</strong> ${escapeHtml(err.message)}</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "✨ Gemini AI ile Portföyü Analiz Et";
       }
     }
 
@@ -911,6 +1140,16 @@
 
     async function initApp() {
       const statusEl = document.getElementById("db-status");
+      const aiStatusEl = document.getElementById("ai-status");
+
+      apiRequest("/api/ai-status")
+        .then((ai) => {
+          aiStatusEl.textContent = ai.configured ? "✨ Gemini AI Hazır" : "⚪ Gemini Key Bekleniyor";
+        })
+        .catch(() => {
+          aiStatusEl.textContent = "⚪ Gemini AI Çevrimdışı";
+        });
+
       try {
         const data = await apiRequest("/api/state");
         useApi = true;

@@ -53,6 +53,21 @@ export interface HealthResult {
 type Row = Record<string, unknown>;
 
 let cachedSql: ReturnType<typeof neon> | null = null;
+let schemaPromise: Promise<void> | null = null;
+
+export function isDatabaseConfigured(): boolean {
+  return Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.trim().length > 0);
+}
+
+export async function ensureSchema(): Promise<void> {
+  if (!schemaPromise) {
+    schemaPromise = initSchema().catch((err) => {
+      schemaPromise = null;
+      throw err;
+    });
+  }
+  await schemaPromise;
+}
 
 function getSql() {
   if (!cachedSql) {
@@ -183,6 +198,7 @@ export async function checkHealth(): Promise<HealthResult> {
 }
 
 export async function getFullState(): Promise<PortfolioState> {
+  await ensureSchema();
   const sql = getSql();
   const [settingsRows, tierRows, recordRows] = (await Promise.all([
     sql`SELECT * FROM portfolio_settings WHERE id = 1`,
@@ -211,6 +227,7 @@ export async function getFullState(): Promise<PortfolioState> {
 }
 
 export async function updateSettings(input: PortfolioSettings): Promise<PortfolioSettings> {
+  await ensureSchema();
   const sql = getSql();
   const rows = (await sql`
     INSERT INTO portfolio_settings (
@@ -249,6 +266,7 @@ export async function createTier(input: {
   solAmount: number;
   priceUsd: number;
 }): Promise<PortfolioTier> {
+  await ensureSchema();
   const sql = getSql();
   const safeType = input.type === "ALIM" ? "ALIM" : "SATIŞ";
   const rows = (await sql`
@@ -263,6 +281,7 @@ export async function updateTierById(
   id: number,
   input: { type: "SATIŞ" | "ALIM"; solAmount: number; priceUsd: number }
 ): Promise<PortfolioTier | null> {
+  await ensureSchema();
   const sql = getSql();
   const safeType = input.type === "ALIM" ? "ALIM" : "SATIŞ";
   const rows = (await sql`
@@ -277,6 +296,7 @@ export async function updateTierById(
 }
 
 export async function deleteTierById(id: number): Promise<boolean> {
+  await ensureSchema();
   const sql = getSql();
   const rows = (await sql`
     DELETE FROM portfolio_tiers WHERE id = ${id} RETURNING id
@@ -287,6 +307,7 @@ export async function deleteTierById(id: number): Promise<boolean> {
 export async function upsertMonthlyRecord(
   input: Omit<MonthlyRecord, "id">
 ): Promise<MonthlyRecord> {
+  await ensureSchema();
   const sql = getSql();
   const rows = (await sql`
     INSERT INTO monthly_records (
@@ -324,6 +345,7 @@ export async function upsertMonthlyRecord(
 }
 
 export async function deleteMonthlyRecord(id: number): Promise<boolean> {
+  await ensureSchema();
   const sql = getSql();
   const rows = (await sql`
     DELETE FROM monthly_records WHERE id = ${id} RETURNING id

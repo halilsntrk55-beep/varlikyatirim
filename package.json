@@ -10,6 +10,7 @@
     "test:db": "node dist/src/test-db.js"
   },
   "dependencies": {
+    "@google/genai": "^3.9.0",
     "@neon/config": "^1.14.22",
     "@neon/env": "^2.1.25",
     "@neondatabase/serverless": "^1.2.2",
