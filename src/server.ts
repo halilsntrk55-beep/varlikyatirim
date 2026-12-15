@@ -2,7 +2,6 @@ import http, { IncomingMessage, ServerResponse } from "node:http";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { analyzePortfolioWithGemini, AnalyzeRequest, isAiConfigured } from "./ai.js";
 import {
   checkHealth,
@@ -18,25 +17,11 @@ import {
   updateTierById,
   upsertMonthlyRecord,
 } from "./db.js";
+import { INDEX_HTML } from "./index-html.js";
 
 const PORT = Number(process.env.PORT) || 3000;
 const MAX_BODY_BYTES = 256 * 1024;
-
-function resolveHtmlPath(): string {
-  const candidates = [
-    fileURLToPath(new URL("../index.html", import.meta.url)),
-    fileURLToPath(new URL("../../index.html", import.meta.url)),
-    path.resolve(process.cwd(), "index.html"),
-  ];
-  for (const candidate of candidates) {
-    if (existsSync(candidate)) {
-      return candidate;
-    }
-  }
-  return candidates[0];
-}
-
-const HTML_PATH = resolveHtmlPath();
+const LOCAL_HTML_PATH = path.resolve(process.cwd(), "index.html");
 
 function sendJson(res: ServerResponse, status: number, payload: unknown, logLabel: string) {
   console.log(`[API] ${logLabel} -> ${status}`);
@@ -93,7 +78,10 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       method === "GET" &&
       (pathname === "/" || pathname === "/index.html" || pathname === "/midas-sol-hesaplayici.html")
     ) {
-      const html = await readFile(HTML_PATH, "utf8");
+      const html =
+        !process.env.VERCEL && existsSync(LOCAL_HTML_PATH)
+          ? await readFile(LOCAL_HTML_PATH, "utf8")
+          : INDEX_HTML;
       console.log(`[API] ${label} -> 200`);
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       res.end(html);
@@ -214,18 +202,25 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
   }
 }
 
-const server = http.createServer((req, res) => {
-  void handleRequest(req, res);
-});
-
-server.listen(PORT, () => {
-  console.log(`Server running at http://localhost:${PORT}`);
-});
-
-if (isDatabaseConfigured()) {
-  ensureSchema().catch((err) => {
-    console.error("Neon schema init warning:", err instanceof Error ? err.message : String(err));
+if (!process.env.VERCEL) {
+  const server = http.createServer((req, res) => {
+    void handleRequest(req, res);
   });
+
+  server.listen(PORT, () => {
+    console.log(`Server running at http://localhost:${PORT}`);
+  });
+
+  if (isDatabaseConfigured()) {
+    ensureSchema().catch((err) => {
+      console.error("Neon schema init warning:", err instanceof Error ? err.message : String(err));
+    });
+  }
 }
 
-export default server;
+export default async function handler(
+  req: IncomingMessage,
+  res: ServerResponse
+): Promise<void> {
+  await handleRequest(req, res);
+}

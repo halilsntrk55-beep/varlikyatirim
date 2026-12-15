@@ -1,7 +1,5 @@
 import dotenv from "dotenv";
-import { parseEnv } from "@neon/env";
 import { neon } from "@neondatabase/serverless";
-import config from "../neon.js";
 
 dotenv.config({ path: ".env.local" });
 dotenv.config({ path: ".env" });
@@ -71,8 +69,11 @@ export async function ensureSchema(): Promise<void> {
 
 function getSql() {
   if (!cachedSql) {
-    const { postgres } = parseEnv(config, ["DATABASE_URL"]);
-    cachedSql = neon(postgres.databaseUrl);
+    const databaseUrl = process.env.DATABASE_URL?.trim();
+    if (!databaseUrl) {
+      throw new Error("DATABASE_URL tanımlı değil.");
+    }
+    cachedSql = neon(databaseUrl);
   }
   return cachedSql;
 }

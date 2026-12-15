@@ -3,11 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "main": "dist/server.js",
   "description": "Midas Kripto SOL Portföy & Staking Takip (Neon Postgres)",
   "scripts": {
-    "build": "tsc",
-    "start": "node dist/src/server.js",
-    "test:db": "node dist/src/test-db.js"
+    "build": "node scripts/embed-html.mjs && tsc",
+    "start": "node dist/server.js",
+    "test:db": "node dist/test-db.js"
   },
   "dependencies": {
     "@google/genai": "^3.9.0",
