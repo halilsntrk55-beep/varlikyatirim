@@ -1220,12 +1220,13 @@
         <details class="card tool-category" open>
           <summary><span class="category-icon" aria-hidden="true">⚡</span><b>Midas Kripto SOL Staking &amp; Getiri Hesaplayıcı</b></summary>
           <div class="tool-category-body">
-            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:14px; padding:10px 12px; background:var(--surface); border:1px solid var(--border); border-radius:6px;">
-              <label style="display:flex; align-items:center; gap:8px; font-size:13.5px; font-weight:600; cursor:pointer;">
+            <div id="solInclusionControl" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:14px; padding:10px 12px; background:var(--surface); border:1px solid var(--border); border-radius:6px;">
+              <label id="solInclusionLabel" style="display:flex; align-items:center; gap:8px; font-size:13.5px; font-weight:600; cursor:pointer;">
                 <input type="checkbox" id="includeSolCalcInTotal" checked onchange="recalc()" style="width:16px; height:16px; accent-color:var(--accent);" />
                 Bu Midas SOL pozisyonunu Genel Toplam Varlığa dahil et
               </label>
-              <span style="font-size:12px; color:var(--muted);">Ayrıca Coin listesine SOL eklerseniz çifte saymamak için kapatabilirsiniz.</span>
+              <span id="solLinkNote" style="font-size:12px; color:var(--muted);" hidden></span>
+              <span id="solDefaultNote" style="font-size:12px; color:var(--muted);">Midas Buğra SOL hesabı varsa miktar ve maliyet o kayıttan eşitlenir.</span>
             </div>
 
             <div class="grid-2">
@@ -1723,17 +1724,79 @@
         : num.toLocaleString("tr-TR", { maximumFractionDigits: 8 });
     }
 
+    function findLinkedMidasSolAsset() {
+      const matches = assets.filter(asset => asset.category === "crypto" &&
+        String(asset.symbol || "").toUpperCase() === "SOL" && ownerOf(asset).toLocaleLowerCase("tr-TR").replace("ğ", "g") === "bugra" &&
+        /midas/i.test((asset.name || "") + " " + (asset.institution || "")));
+      return matches.length === 1 ? matches[0] : null;
+    }
+
+    function isLinkedMidasSolAsset(asset) {
+      const linked = findLinkedMidasSolAsset();
+      return Boolean(linked && asset && Number(linked.id) === Number(asset.id));
+    }
+
+    function linkedMidasSolEntryPriceUsd(asset, usdTryRate, eurTryRate, gramAltinTry) {
+      const qty = Number(asset.quantity) || 0;
+      if (!(qty > 0)) return 0;
+      const rates = { TRY:1, USD:usdTryRate, EUR:eurTryRate, GAU:gramAltinTry };
+      const currency = asset.costCurrency || asset.currency || "USD";
+      const totalCostTry = (Number(asset.costPrice) || 0) * (rates[currency] || 1);
+      return usdTryRate > 0 ? totalCostTry / usdTryRate / qty : 0;
+    }
+
+    function linkedMidasSolCurrentPriceUsd(asset, usdTryRate, eurTryRate, gramAltinTry) {
+      const liveUsd = Number(coinRates?.cryptoUsd?.SOL) || 0;
+      if (liveUsd > 0 && !asset.manualPrice) return liveUsd;
+      const currency = asset.currency || "USD";
+      const rate = { TRY:1 / (usdTryRate || 1), USD:1, EUR:(eurTryRate || 1) / (usdTryRate || 1), GAU:(gramAltinTry || 1) / (usdTryRate || 1) }[currency] || 1;
+      return (Number(asset.unitPrice) || 0) * rate;
+    }
+
+    function syncMidasSolControls() {
+      const linked = findLinkedMidasSolAsset();
+      const initial = document.getElementById("initialSol");
+      const entry = document.getElementById("entryPriceUsd");
+      const current = document.getElementById("currentPriceUsd");
+      const include = document.getElementById("includeSolCalcInTotal");
+      const linkNote = document.getElementById("solLinkNote");
+      const defaultNote = document.getElementById("solDefaultNote");
+      initial.readOnly = Boolean(linked);
+      entry.readOnly = Boolean(linked);
+      current.readOnly = Boolean(linked) || document.getElementById("autoRates").checked;
+      include.disabled = Boolean(linked);
+      document.getElementById("solInclusionLabel").hidden = Boolean(linked);
+      linkNote.hidden = !linked;
+      defaultNote.hidden = Boolean(linked);
+      if (!linked) return;
+      const fx = parseFloat(document.getElementById("usdTryRate").value) || 51.27;
+      const eur = parseFloat(document.getElementById("eurTryRate").value) || 55.4;
+      const gold = parseFloat(document.getElementById("gramAltinTry").value) || 3650;
+      initial.value = Number(linked.quantity) || 0;
+      entry.value = linkedMidasSolEntryPriceUsd(linked, fx, eur, gold).toFixed(2);
+      const spot = linkedMidasSolCurrentPriceUsd(linked, fx, eur, gold);
+      if (spot > 0) current.value = spot.toFixed(2);
+      include.checked = true;
+      include.disabled = true;
+      linkNote.textContent = "Buğra · " + (linked.name || "Midas SOL") + " kaydıyla bağlı. Miktar ve maliyet buradan eşitlenir; toplamda tek kez sayılır.";
+    }
+
     function getValues() {
-      const initialSol = parseFloat(document.getElementById("initialSol").value) || 0;
-      const entryPriceUsd = parseFloat(document.getElementById("entryPriceUsd").value) || 0;
-      const currentPriceUsd = parseFloat(document.getElementById("currentPriceUsd").value) || 0;
-      const targetPriceUsd = parseFloat(document.getElementById("targetPriceUsd").value) || 0;
       const usdTryRate = parseFloat(document.getElementById("usdTryRate").value) || 51.27;
       const eurTryRate = parseFloat(document.getElementById("eurTryRate").value) || 55.4;
       const gramAltinTry = parseFloat(document.getElementById("gramAltinTry").value) || 3650;
+      const linkedSol = findLinkedMidasSolAsset();
+      const initialSol = linkedSol ? Number(linkedSol.quantity) || 0 : parseFloat(document.getElementById("initialSol").value) || 0;
+      const entryPriceUsd = linkedSol
+        ? linkedMidasSolEntryPriceUsd(linkedSol, usdTryRate, eurTryRate, gramAltinTry)
+        : parseFloat(document.getElementById("entryPriceUsd").value) || 0;
+      const currentPriceUsd = linkedSol
+        ? linkedMidasSolCurrentPriceUsd(linkedSol, usdTryRate, eurTryRate, gramAltinTry)
+        : parseFloat(document.getElementById("currentPriceUsd").value) || 0;
+      const targetPriceUsd = parseFloat(document.getElementById("targetPriceUsd").value) || 0;
       const commissionRate = parseFloat(document.getElementById("commissionRate").value) || 0;
       const stakingDays = parseInt(document.getElementById("stakingDays").value) || 0;
-      const includeSolCalcInTotal = document.getElementById("includeSolCalcInTotal").checked;
+      const includeSolCalcInTotal = linkedSol ? true : document.getElementById("includeSolCalcInTotal").checked;
 
       const initialTotalUsd = initialSol * entryPriceUsd;
       const initialTotalTry = initialTotalUsd * usdTryRate;
@@ -1762,7 +1825,8 @@
     }
 
     function getAssetValues(asset, v) {
-      const qty = Number(asset.quantity) || 0;
+      const linkedStakePosition = isLinkedMidasSolAsset(asset) && v.includeSolCalcInTotal;
+      const qty = linkedStakePosition ? Number(v.totalSolAfterStake) || Number(asset.quantity) || 0 : Number(asset.quantity) || 0;
       const isUsdt = String(asset.symbol || "").toUpperCase() === "USDT";
       const quote = isUsdt || asset.manualPrice ? null : coinQuote(asset);
       const unitPrice = isUsdt ? 1 : quote ? quote.price * (asset.currency === "TRY" ? v.usdTryRate : 1) : Number(asset.unitPrice) || 0;
@@ -1776,13 +1840,17 @@
       else if (asset.currency === "GAU") valueTry = rawValue * v.gramAltinTry;
 
       const valueUsd = isUsdt ? qty : asset.currency === "USD" ? rawValue : v.usdTryRate > 0 ? valueTry / v.usdTryRate : 0;
+      if (linkedStakePosition) {
+        valueTry = v.currentNetTry;
+      }
+      const resolvedValueUsd = linkedStakePosition ? v.currentNetUsd : valueUsd;
       const rates = { TRY:1, USD:v.usdTryRate, EUR:v.eurTryRate, GAU:v.gramAltinTry };
       const goodsExpenses = asset.category === "goods" ? goodsExpenseTotal(asset) : 0;
       const costTry = isUsdt ? qty * v.usdTryRate : costPrice * rates[asset.costCurrency || asset.currency] + goodsExpenses;
       const hasCost = qty > 0 && costTry > 0;
       const pnlTry = hasCost ? valueTry - costTry : 0;
       const pnlPct = hasCost ? pnlTry / costTry * 100 : 0;
-      return { rawValue, valueTry, valueUsd, hasCost, costTry, pnlTry, pnlPct };
+      return { rawValue, valueTry, valueUsd:resolvedValueUsd, hasCost, costTry, pnlTry, pnlPct };
     }
 
     function ownerOf(asset) {
@@ -1804,7 +1872,8 @@
 
     function ownerSections(items, v, renderRows) {
       return ownerGroups(items).map(group => {
-        const t = computePortfolioTotals({ ...v, includeSolCalcInTotal:false }, group.items);
+        const groupUsesLinkedSol = v.includeSolCalcInTotal && group.items.some(isLinkedMidasSolAsset);
+        const t = computePortfolioTotals({ ...v, includeSolCalcInTotal:groupUsesLinkedSol }, group.items);
         const pnl = t.pricedTotal - t.costTotal;
         const status = t.costTotal
           ? '<span style="color:var(--' + (pnl < 0 ? "danger" : "green") + ')">Kâr / zarar ' +
@@ -1844,7 +1913,7 @@
           const pnl = values.hasCost ? '<strong style="color:var(--' + (values.pnlTry < 0 ? "danger" : "green") + ')">' +
             pnlWithUsdHtml(values.pnlTry, values.pnlPct, v.usdTryRate) + '</strong>' : '<strong>Maliyet yok</strong>';
           return '<article class="owner-detail-row"><div><b>' + escapeHtml(item.name) + '</b><small>' +
-            escapeHtml([item.institution, item.symbol, Number(item.quantity).toLocaleString("tr-TR") + " adet"].filter(Boolean).join(" · ")) +
+            escapeHtml([item.institution, item.symbol, fmtQty(isLinkedMidasSolAsset(item) && v.includeSolCalcInTotal ? v.totalSolAfterStake : item.quantity) + " adet"].filter(Boolean).join(" · ")) +
             '</small></div><div><small>Alış maliyeti</small><b>' + cost + '</b><small>' +
             'Toplam tutar' + '</small></div><div><small>Güncel değer</small><b>' +
             preciseTry(values.valueTry) + '</b></div><div><small>Kâr / zarar</small>' + pnl + '</div></article>';
@@ -1884,6 +1953,7 @@
       let goodsTry = 0;
 
       portfolio.forEach((a) => {
+        if (includeSol && isLinkedMidasSolAsset(a)) return;
         const av = getAssetValues(a, v);
         if (av.hasCost) {
           costTotal += av.costTry;
@@ -1907,7 +1977,12 @@
         }
       });
 
-      const solTry = v.includeSolCalcInTotal ? v.currentNetTry : 0;
+      const linkedSolWithoutCost = findLinkedMidasSolAsset() && !(v.initialTotalTry > 0);
+      const solTry = v.includeSolCalcInTotal && !linkedSolWithoutCost ? v.currentNetTry : 0;
+      if (includeSol && findLinkedMidasSolAsset()) {
+        cryptoHasCost = true;
+        cryptoItemsPnlUsd += v.currentProfitUsd;
+      }
       const cryptoTry = cryptoItemsTry + solTry;
       const goldOtherTry = goldTry + otherTry;
       const totalTry = bankTry + cryptoTry + goldOtherTry + goodsTry;
@@ -2029,7 +2104,8 @@
         const isUsdt = a.symbol?.toUpperCase() === "USDT";
         const quote = isUsdt || a.manualPrice ? null : coinQuote(a);
         const displayedUnitPrice = quote ? quote.price * (a.currency === "TRY" ? getValues().usdTryRate : 1) : a.unitPrice;
-        subParts.push(`${fmtQty(a.quantity)} ${escapeHtml(a.symbol)} × ${isUsdt ? "1" : fmtQty(displayedUnitPrice)} ${isUsdt ? "USD" : escapeHtml(a.currency)}`);
+        const displayedQty = isLinkedMidasSolAsset(a) && v.includeSolCalcInTotal ? v.totalSolAfterStake : a.quantity;
+        subParts.push(`${fmtQty(displayedQty)} ${escapeHtml(a.symbol)} × ${isUsdt ? "1" : fmtQty(displayedUnitPrice)} ${isUsdt ? "USD" : escapeHtml(a.currency)}`);
         if (a.category === "crypto") {
           subParts.push(isUsdt ? "1 USDT = 1 USD" : a.manualPrice ? "Elle girilen fiyat (" + a.currency + ")" : quote ? "Kur " + quote.time : "Kayıtlı fiyat · canlı kur yok");
         }
@@ -2216,6 +2292,7 @@
     }
 
     function recalc(save = true) {
+      syncMidasSolControls();
       const v = getValues();
       updatePriceSummary(v);
       document.getElementById("days-label").textContent = v.stakingDays + " Gün";
@@ -2250,7 +2327,8 @@
     const autoRates = document.getElementById("autoRates");
     autoRates.checked = localStorage.getItem("autoRates") !== "off";
     function lockRates() {
-      for (const id of ["usdTryRate", "currentPriceUsd"]) document.getElementById(id).readOnly = autoRates.checked;
+      document.getElementById("usdTryRate").readOnly = autoRates.checked;
+      document.getElementById("currentPriceUsd").readOnly = autoRates.checked || Boolean(findLinkedMidasSolAsset());
     }
     lockRates();
     autoRates.onchange = () => {
@@ -3079,11 +3157,14 @@
       const v = getValues();
       const t = computePortfolioTotals(v);
       const month = document.getElementById("selectedMonth").value;
-      const assetSnapshot = activeAssets().map(asset => {
+      const linkedSol = findLinkedMidasSolAsset();
+      const calculatorOwnsLinkedSol = Boolean(linkedSol && v.includeSolCalcInTotal && v.initialTotalTry > 0);
+      const assetSnapshot = activeAssets().filter(asset => !(calculatorOwnsLinkedSol && isLinkedMidasSolAsset(asset))).map(asset => {
         const av = getAssetValues(asset, v);
         return {
           owner:ownerOf(asset), category:asset.category, name:asset.name, institution:asset.institution || "",
-          symbol:asset.symbol, quantity:Number(asset.quantity) || 0, currency:asset.currency, unitPrice:Number(asset.unitPrice) || 0,
+          symbol:asset.symbol, quantity:isLinkedMidasSolAsset(asset) && v.includeSolCalcInTotal ? Number(v.totalSolAfterStake) || Number(asset.quantity) || 0 : Number(asset.quantity) || 0,
+          currency:asset.currency, unitPrice:Number(asset.unitPrice) || 0,
           valueTry:av.valueTry, valueUsd:av.valueUsd, costTry:av.hasCost ? av.costTry : null,
           costUsd:av.hasCost && v.usdTryRate > 0 ? av.costTry / v.usdTryRate : null,
           pnlTry:av.hasCost ? av.pnlTry : null, pnlUsd:av.hasCost && v.usdTryRate > 0 ? av.pnlTry / v.usdTryRate : null,
@@ -3092,11 +3173,12 @@
         };
       });
       if (v.includeSolCalcInTotal && v.initialTotalTry > 0) {
-        assetSnapshot.push({ owner:"Ben", category:"crypto", name:"SOL hesaplayıcısı", institution:"", symbol:"SOL",
+        assetSnapshot.push({ owner:linkedSol ? ownerOf(linkedSol) : "Ben", category:"crypto",
+          name:linkedSol ? linkedSol.name : "SOL hesaplayıcısı", institution:linkedSol?.institution || "", symbol:"SOL",
           quantity:Number(v.totalSolAfterStake) || 0, currency:"USD", unitPrice:Number(v.currentPriceUsd) || 0,
           valueTry:v.currentNetTry, valueUsd:v.currentNetUsd, costTry:v.initialTotalTry,
           costUsd:v.usdTryRate > 0 ? v.initialTotalTry / v.usdTryRate : null,
-          pnlTry:v.currentProfitTry, pnlUsd:v.currentProfitUsd, notes:"", included:true, expenses:[] });
+          pnlTry:v.currentProfitTry, pnlUsd:v.currentProfitUsd, notes:linkedSol?.notes || "", included:true, expenses:[] });
       }
       const totalPnlTry = t.pricedTotal - t.costTotal;
       const payload = {
@@ -3202,6 +3284,39 @@
       });
     }
 
+    function mergeLegacyMidasSolRecord(record) {
+      const items = Array.isArray(record.assetSnapshot) ? record.assetSnapshot : [];
+      const ownerKey = value => String(value || "").toLocaleLowerCase("tr-TR").replace("ğ", "g");
+      const linkedItem = items.find(item => String(item.symbol || "").toUpperCase() === "SOL" &&
+        ownerKey(item.owner) === "bugra" && /midas/i.test((item.name || "") + " " + (item.institution || "")));
+      const calculator = items.find(item => String(item.symbol || "").toUpperCase() === "SOL" && /sol hesaplayıcısı/i.test(item.name || ""));
+      if (!linkedItem || !calculator) return record;
+      const initialUsd = Math.max(0, (Number(record.initialUsd) || 0) - (Number(linkedItem.costUsd) || 0));
+      const diffUsd = (Number(record.diffUsd) || 0) - (Number(linkedItem.pnlUsd) || 0);
+      const mergedPosition = { ...calculator, owner:linkedItem.owner || "Buğra", name:linkedItem.name,
+        institution:linkedItem.institution || "Midas", category:"crypto", symbol:"SOL",
+        notes:linkedItem.notes || calculator.notes || "" };
+      let inserted = false;
+      const assetSnapshot = items.flatMap(item => {
+        if (item === linkedItem) return [];
+        if (item === calculator) {
+          if (inserted) return [];
+          inserted = true;
+          return [mergedPosition];
+        }
+        return [item];
+      });
+      return { ...record,
+        portfolioTry:Math.max(0, (Number(record.portfolioTry) || 0) - (Number(linkedItem.valueTry) || 0)),
+        portfolioUsd:Math.max(0, (Number(record.portfolioUsd) || 0) - (Number(linkedItem.valueUsd) || 0)),
+        initialUsd,
+        diffTry:(Number(record.diffTry) || 0) - (Number(linkedItem.pnlTry) || 0),
+        diffUsd,
+        diffPct:initialUsd > 0 ? Number((diffUsd / initialUsd * 100).toFixed(2)) : 0,
+        assetSnapshot
+      };
+    }
+
     function renderRecords() {
       renderHistory();
       const wrap = document.getElementById("records-table-wrap");
@@ -3289,6 +3404,8 @@
       const wrap = document.getElementById("ai-result-wrap");
       const v = getValues();
       const t = computePortfolioTotals(v);
+      const linkedSol = findLinkedMidasSolAsset();
+      const calculatorOwnsLinkedSol = Boolean(linkedSol && v.includeSolCalcInTotal && v.initialTotalTry > 0);
       const customQuestion = document.getElementById("aiCustomQuestion").value.trim();
 
       btn.disabled = true;
@@ -3329,7 +3446,12 @@
               cryptoTry: t.cryptoTry,
               goldOtherTry: t.goldOtherTry,
             },
-            assets: activeAssets(),
+            assets: calculatorOwnsLinkedSol
+              ? activeAssets().filter(asset => !isLinkedMidasSolAsset(asset)).concat({
+                  ...linkedSol, quantity:v.totalSolAfterStake, unitPrice:v.currentPriceUsd,
+                  costPrice:v.initialTotalUsd, costCurrency:"USD", costMode:"total", currency:"USD"
+                })
+              : activeAssets(),
             tiers,
             records,
           }),
@@ -3455,6 +3577,7 @@
         readLocalAssets();
         statusEl.textContent = "🟡 Yerel Hafıza";
       } finally {
+        records = records.map(mergeLegacyMidasSolRecord);
         recalc();
         renderRecords();
         isHydrating = false;
