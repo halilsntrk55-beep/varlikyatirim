@@ -971,6 +971,7 @@
     .record-detail-table { width:100%; border-collapse:collapse; min-width:650px; }
     .record-detail-table th,.record-detail-table td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--border); vertical-align:top; }
     .record-detail-table small { display:block; color:var(--muted); }
+    .record-detail-table .record-owner-group td { padding:8px; background:var(--card2); color:var(--text); font-weight:700; }
     .record-pnl { display:inline-block; padding:3px 8px; border-radius:8px; font-weight:700; font-variant-numeric:tabular-nums; }
     .record-pnl.positive { color:var(--green); background:rgba(89,107,60,.14); }
     .record-pnl.negative { color:var(--danger); background:rgba(168,50,38,.14); }
@@ -3358,17 +3359,28 @@
       const body = document.getElementById("recordDetailBody");
       const pnlClass = Number(record.diffTry) < 0 ? "negative" : "positive";
       const pnlUsd = Number(record.diffUsd) || 0;
-      body.innerHTML = '<div class="record-detail-summary"><div><span>Toplam varlık</span><strong>' + fmtTry(record.portfolioTry) + '</strong><small>' + fmtUsd(record.portfolioUsd) + '</small></div>' +
-        '<div><span>Toplam kâr / zarar</span><strong class="record-pnl ' + pnlClass + '">' + (Number(record.diffTry) > 0 ? "+" : "") + preciseTry(Number(record.diffTry) || 0) + '<small>' + (pnlUsd > 0 ? "+" : "") + fmtUsd(pnlUsd) + '</small></strong></div>' +
-        '<div><span>Kayıt tarihi</span><strong>' + escapeHtml(record.dateSaved) + '</strong></div></div>' +
-        (items.length ? '<table class="record-detail-table"><thead><tr><th>Varlık</th><th>Sahip / Hesap</th><th>Miktar</th><th>Güncel değer</th><th>Alış maliyeti</th><th>Kâr / zarar</th></tr></thead><tbody>' + items.map(item => {
-          const ownerName = item.owner === "Ben" ? "Benim hesabım" : item.owner || "—";
+      const ownerGroups = new Map();
+      items.forEach(item => {
+        const ownerName = item.owner === "Ben" ? "Benim hesabım" : item.owner || "Diğer hesaplar";
+        if (!ownerGroups.has(ownerName)) ownerGroups.set(ownerName, []);
+        ownerGroups.get(ownerName).push(item);
+      });
+      const ownerEntries = [...ownerGroups.entries()].sort(([a],[b]) =>
+        a === "Benim hesabım" ? -1 : b === "Benim hesabım" ? 1 : a.localeCompare(b, "tr"));
+      const detailRows = ownerEntries.map(([ownerName, ownerItems]) =>
+        '<tr class="record-owner-group"><td colspan="5">' + escapeHtml(ownerName) + ' · ' + ownerItems.length + ' kayıt</td></tr>' +
+        ownerItems.map(item => {
           const detail = [item.institution, item.symbol].filter(Boolean).map(escapeHtml).join(" · ");
           const cost = item.costTry == null ? "Maliyet yok" : preciseTry(item.costTry);
           const itemPnlClass = Number(item.pnlTry) < 0 ? "negative" : "positive";
           const pnl = item.pnlTry == null ? "—" : '<span class="record-pnl ' + itemPnlClass + '">' + (Number(item.pnlTry) > 0 ? "+" : "") + preciseTry(Number(item.pnlTry)) + '<small>' + ((Number(item.pnlUsd) > 0 ? "+" : "") + fmtUsd(Number(item.pnlUsd) || 0)) + '</small></span>';
-          return '<tr><td><strong>' + escapeHtml(item.name || "Varlık") + '</strong><small>' + detail + (item.pending ? " · Dağıtılmamış satış" : "") + '</small></td><td>' + escapeHtml(ownerName) + '</td><td>' + fmtQty(item.quantity) + ' ' + escapeHtml(item.symbol || "") + '</td><td><strong>' + preciseTry(Number(item.valueTry) || 0) + '</strong><small>' + fmtUsd(Number(item.valueUsd) || 0) + '</small></td><td>' + cost + (item.costUsd == null ? "" : '<small>' + fmtUsd(item.costUsd) + '</small>') + '</td><td>' + pnl + '</td></tr>';
-        }).join("") + '</tbody></table>' : '<p style="padding:10px 0;color:var(--muted)">Bu kayıt daha eski; oluşturulduğu dönemde ayrıntılı varlık listesi saklanmamış.</p>');
+          return '<tr><td><strong>' + escapeHtml(item.name || "Varlık") + '</strong><small>' + detail + (item.pending ? " · Dağıtılmamış satış" : "") + '</small></td><td>' + fmtQty(item.quantity) + ' ' + escapeHtml(item.symbol || "") + '</td><td><strong>' + preciseTry(Number(item.valueTry) || 0) + '</strong><small>' + fmtUsd(Number(item.valueUsd) || 0) + '</small></td><td>' + cost + (item.costUsd == null ? "" : '<small>' + fmtUsd(item.costUsd) + '</small>') + '</td><td>' + pnl + '</td></tr>';
+        }).join("")
+      ).join("");
+      body.innerHTML = '<div class="record-detail-summary"><div><span>Toplam varlık</span><strong>' + fmtTry(record.portfolioTry) + '</strong><small>' + fmtUsd(record.portfolioUsd) + '</small></div>' +
+        '<div><span>Toplam kâr / zarar</span><strong class="record-pnl ' + pnlClass + '">' + (Number(record.diffTry) > 0 ? "+" : "") + preciseTry(Number(record.diffTry) || 0) + '<small>' + (pnlUsd > 0 ? "+" : "") + fmtUsd(pnlUsd) + '</small></strong></div>' +
+        '<div><span>Kayıt tarihi</span><strong>' + escapeHtml(record.dateSaved) + '</strong></div></div>' +
+        (items.length ? '<table class="record-detail-table"><thead><tr><th>Varlık</th><th>Miktar</th><th>Güncel değer</th><th>Alış maliyeti</th><th>Kâr / zarar</th></tr></thead><tbody>' + detailRows + '</tbody></table>' : '<p style="padding:10px 0;color:var(--muted)">Bu kayıt daha eski; oluşturulduğu dönemde ayrıntılı varlık listesi saklanmamış.</p>');
       document.getElementById("recordDetailDialog").showModal();
     }
 
