@@ -4,7 +4,7 @@ import { neon } from "@neondatabase/serverless";
 dotenv.config({ path: ".env.local" });
 dotenv.config({ path: ".env" });
 
-export type AssetCategory = "bank" | "crypto" | "gold" | "other";
+export type AssetCategory = "bank" | "crypto" | "gold" | "other" | "goods";
 export type AssetCurrency = "TRY" | "USD" | "EUR" | "GAU";
 
 export interface PortfolioSettings {
@@ -53,6 +53,8 @@ export interface AssetItem {
   costPrice: number;
   costCurrency?: AssetCurrency;
   costMode?: "unit" | "total";
+  owner?: string;
+  sale?: { cents: number; date: string; cost: number; remaining: number; transfers: unknown[] };
   currency: AssetCurrency;
   notes: string;
 }
@@ -158,7 +160,8 @@ function mapRecord(row: Row): MonthlyRecord {
 function mapAsset(row: Row): AssetItem {
   return {
     id: Number(row.id),
-    category: normalizeCategory(row.category),
+    category: row.is_goods ? "goods" : normalizeCategory(row.category),
+    sale: row.sale as AssetItem["sale"],
     institution: String(row.institution ?? ""),
     name: String(row.name ?? ""),
     symbol: String(row.symbol ?? "TRY"),
@@ -167,6 +170,7 @@ function mapAsset(row: Row): AssetItem {
     costPrice: Number(row.cost_price ?? 0),
     costCurrency: normalizeCurrency(row.cost_currency ?? row.currency),
     costMode: row.cost_mode === "total" ? "total" : "unit",
+    owner: String(row.owner_name ?? ""),
     currency: normalizeCurrency(row.currency),
     notes: String(row.notes ?? ""),
   };
@@ -277,7 +281,10 @@ export async function initSchema(): Promise<void> {
   await sql`
     ALTER TABLE asset_items
       ADD COLUMN IF NOT EXISTS cost_currency TEXT,
-      ADD COLUMN IF NOT EXISTS cost_mode TEXT NOT NULL DEFAULT 'unit'
+      ADD COLUMN IF NOT EXISTS cost_mode TEXT NOT NULL DEFAULT 'unit',
+      ADD COLUMN IF NOT EXISTS owner_name TEXT NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS is_goods BOOLEAN NOT NULL DEFAULT FALSE,
+      ADD COLUMN IF NOT EXISTS sale JSONB
   `;
 }
 
@@ -471,10 +478,11 @@ export async function createAsset(input: Omit<AssetItem, "id">): Promise<AssetIt
   const currency = normalizeCurrency(input.currency);
   const rows = (await sql`
     INSERT INTO asset_items (
-      category, institution, name, symbol, quantity, unit_price, cost_price, cost_currency, cost_mode, currency, notes, updated_at
+      category, is_goods, institution, name, symbol, quantity, unit_price, cost_price, cost_currency, cost_mode, owner_name, currency, notes, updated_at
     )
     VALUES (
       ${category},
+      ${input.category === "goods"},
       ${String(input.institution ?? "").trim()},
       ${String(input.name ?? "").trim()},
       ${String(input.symbol ?? "TRY").trim().toUpperCase()},
@@ -483,6 +491,7 @@ export async function createAsset(input: Omit<AssetItem, "id">): Promise<AssetIt
       ${Number(input.costPrice) || 0},
       ${normalizeCurrency(input.costCurrency ?? currency)},
       ${input.costMode === "total" ? "total" : "unit"},
+      ${String(input.owner ?? "").trim()},
       ${currency},
       ${String(input.notes ?? "").trim()},
       NOW()
@@ -503,6 +512,7 @@ export async function updateAssetById(
   const rows = (await sql`
     UPDATE asset_items
     SET category = ${category},
+        is_goods = ${input.category === "goods"},
         institution = ${String(input.institution ?? "").trim()},
         name = ${String(input.name ?? "").trim()},
         symbol = ${String(input.symbol ?? "TRY").trim().toUpperCase()},
@@ -511,20 +521,72 @@ export async function updateAssetById(
         cost_price = ${Number(input.costPrice) || 0},
         cost_currency = ${normalizeCurrency(input.costCurrency ?? currency)},
         cost_mode = ${input.costMode === "total" ? "total" : "unit"},
+        owner_name = COALESCE(${input.owner?.trim() ?? null}, owner_name),
         currency = ${currency},
         notes = ${String(input.notes ?? "").trim()},
         updated_at = NOW()
-    WHERE id = ${id}
+    WHERE id = ${id} AND sale IS NULL
     RETURNING *
   `) as Row[];
   return rows[0] ? mapAsset(rows[0]) : null;
+}
+
+export interface SaleAction {
+  cents: number;
+  action: "sell" | "allocate";
+  version: number;
+  destination: string;
+  category: string;
+  date: string;
+}
+
+export async function recordSale(id: number, input: SaleAction) {
+  await ensureSchema();
+  const sql = getSql();
+  const { cents, action, version, category, date } = input;
+  if (!Number.isSafeInteger(cents) || cents <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date)
+    || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0,10) !== date) return null;
+  if (action === "sell") {
+    const rows = await sql`
+      UPDATE asset_items SET sale = jsonb_build_object(
+        'cents', ${cents}::bigint, 'remaining', ${cents}::bigint, 'date', ${date}::text,
+        'cost', cost_price * (CASE WHEN cost_mode = 'total' THEN 1 ELSE quantity END),
+        'transfers', '[]'::jsonb), updated_at = NOW()
+      WHERE id = ${id} AND is_goods AND sale IS NULL AND currency = 'TRY'
+        AND COALESCE(cost_currency, currency) = 'TRY'
+      RETURNING *
+    ` as Row[];
+    return rows.length ? { asset: mapAsset(rows[0]) } : null;
+  }
+  const destination = String(input.destination || "").trim();
+  if (action !== "allocate" || !["bank","crypto","gold","expense"].includes(category)
+      || !destination || destination.length > 100 || !Number.isInteger(version)) return null;
+  const transfer = JSON.stringify([{ cents, category, destination, date }]);
+  // Append history and credit the new TL balance in one atomic statement.
+  const rows = await sql`
+    WITH changed AS (
+      UPDATE asset_items SET sale = sale || jsonb_build_object(
+        'remaining', (sale->>'remaining')::bigint - ${cents}::bigint,
+        'transfers', (sale->'transfers') || ${transfer}::jsonb), updated_at = NOW()
+      WHERE id = ${id} AND is_goods AND (sale->>'remaining')::bigint >= ${cents}
+        AND jsonb_array_length(sale->'transfers') = ${version} AND sale->>'date' <= ${date}
+      RETURNING *
+    ), credit AS (
+      INSERT INTO asset_items (category, name, institution, symbol, quantity, currency, owner_name, notes)
+      SELECT ${category}::text, 'TL bakiyesi', ${destination}::text, 'TRY', ${cents}::bigint / 100.0,
+        'TRY', owner_name, name || ' satışından' FROM changed WHERE ${category}::text <> 'expense'
+      RETURNING *
+    )
+    SELECT changed.*, (SELECT to_jsonb(credit) FROM credit) AS credited FROM changed
+  ` as Row[];
+  return rows.length ? { asset: mapAsset(rows[0]), credit: rows[0].credited ? mapAsset(rows[0].credited as Row) : null } : null;
 }
 
 export async function deleteAssetById(id: number): Promise<boolean> {
   await ensureSchema();
   const sql = getSql();
   const rows = (await sql`
-    DELETE FROM asset_items WHERE id = ${id} RETURNING id
+    DELETE FROM asset_items WHERE id = ${id} AND sale IS NULL RETURNING id
   `) as Row[];
   return rows.length > 0;
 }
@@ -539,7 +601,7 @@ export async function bulkUpdateAssetPrices(
       .filter((u) => Number.isInteger(u.id) && u.id > 0 && Number.isFinite(u.unitPrice))
       .map(
         (u) =>
-          sql`UPDATE asset_items SET unit_price = ${Number(u.unitPrice)}, updated_at = NOW() WHERE id = ${u.id}`
+          sql`UPDATE asset_items SET unit_price = ${Number(u.unitPrice)}, updated_at = NOW() WHERE id = ${u.id} AND sale IS NULL`
       )
   );
 }

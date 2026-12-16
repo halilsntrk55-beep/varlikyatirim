@@ -5,6 +5,8 @@ import path from "node:path";
 import { analyzePortfolioWithGemini, AnalyzeRequest, isAiConfigured } from "./ai.js";
 import {
   AssetItem,
+  recordSale,
+  SaleAction,
   bulkUpdateAssetPrices,
   checkHealth,
   createAsset,
@@ -148,6 +150,14 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       const settings = await updateSettings(body);
       sendJson(res, 200, { settings }, label);
       return;
+    }
+
+    const saleId = parseId(pathname, "/api/sales/");
+    if (method === "POST" && saleId !== null) {
+      if (!requireDatabase(res, label)) return;
+      const result = await recordSale(saleId, await readJsonBody<SaleAction>(req));
+      if (!result) return sendJson(res, 409, { error: "Tutarı ve tarihi kontrol edin. Kayıt değiştiyse sayfayı yenileyin." }, label);
+      return sendJson(res, 200, result, label);
     }
 
     if (method === "POST" && pathname === "/api/assets") {
