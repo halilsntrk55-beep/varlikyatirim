@@ -28,6 +28,27 @@ export interface PortfolioTier {
   priceUsd: number;
 }
 
+export interface AssetSnapshotItem {
+  owner: string;
+  category: string;
+  name: string;
+  institution: string;
+  symbol: string;
+  quantity: number;
+  currency: string;
+  unitPrice: number;
+  valueTry: number;
+  valueUsd: number;
+  costTry: number | null;
+  costUsd?: number | null;
+  pnlTry: number | null;
+  pnlUsd?: number | null;
+  notes: string;
+  included: boolean;
+  pending?: boolean;
+  expenses?: { date: string; cents: number; note: string }[];
+}
+
 export interface MonthlyRecord {
   id: number;
   month: string;
@@ -40,6 +61,7 @@ export interface MonthlyRecord {
   diffUsd: number;
   diffTry: number;
   diffPct: number;
+  assetSnapshot?: AssetSnapshotItem[];
 }
 
 export interface AssetItem {
@@ -157,6 +179,7 @@ function mapRecord(row: Row): MonthlyRecord {
     diffUsd: Number(row.diff_usd),
     diffTry: Number(row.diff_try),
     diffPct: Number(row.diff_pct),
+    assetSnapshot: Array.isArray(row.asset_snapshot) ? row.asset_snapshot as AssetSnapshotItem[] : [],
   };
 }
 
@@ -270,6 +293,10 @@ export async function initSchema(): Promise<void> {
       diff_pct DOUBLE PRECISION NOT NULL,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
+  `;
+  await sql`
+    ALTER TABLE monthly_records
+      ADD COLUMN IF NOT EXISTS asset_snapshot JSONB NOT NULL DEFAULT '[]'::jsonb
   `;
 
   await sql`
@@ -443,7 +470,7 @@ export async function upsertMonthlyRecord(
     INSERT INTO monthly_records (
       month, date_saved, current_price_usd, total_sol,
       initial_usd, portfolio_usd, portfolio_try,
-      diff_usd, diff_try, diff_pct, updated_at
+      diff_usd, diff_try, diff_pct, asset_snapshot, updated_at
     )
     VALUES (
       ${String(input.month)},
@@ -456,6 +483,7 @@ export async function upsertMonthlyRecord(
       ${Number(input.diffUsd) || 0},
       ${Math.round(Number(input.diffTry) || 0)},
       ${Number(input.diffPct) || 0},
+      ${JSON.stringify(Array.isArray(input.assetSnapshot) ? input.assetSnapshot : [])}::jsonb,
       NOW()
     )
     ON CONFLICT (month) DO UPDATE SET
@@ -468,6 +496,7 @@ export async function upsertMonthlyRecord(
       diff_usd = EXCLUDED.diff_usd,
       diff_try = EXCLUDED.diff_try,
       diff_pct = EXCLUDED.diff_pct,
+      asset_snapshot = EXCLUDED.asset_snapshot,
       updated_at = NOW()
     RETURNING *
   `) as Row[];

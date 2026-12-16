@@ -951,12 +951,26 @@
     .owner-head small { display:block; font-size:12px; color:var(--text2); }
     .owner-value { text-align:right; margin-left:auto; font-variant-numeric:tabular-nums; }
     .owner-pnl { width:100%; }
+    .pnl-usd { display:block; color:var(--muted); font-size:11px; line-height:1.35; margin-top:2px; }
+    .pnl-summary strong + small { display:block; color:var(--muted); font-size:13px; }
     .owner-overview-card { width:100%; color:var(--text); text-align:left; cursor:pointer; font:inherit; }
     .owner-overview-card:hover { border-color:var(--accent); box-shadow:var(--shadow); }
     #ownerDetail { margin:0 0 14px; }
     .owner-detail-list { display:grid; gap:8px; }
     .owner-detail-row { display:grid; grid-template-columns:minmax(0,1fr) repeat(3,minmax(110px,auto)); gap:12px; align-items:center; border:1px solid var(--border); border-radius:9px; padding:10px 12px; }
     .owner-detail-row small { display:block; color:var(--muted); }
+    #recordDetailDialog { margin:auto; width:min(96vw,900px); max-height:88vh; overflow:auto; border:1px solid var(--border); border-radius:16px; color:var(--text); background:var(--card); padding:22px; }
+    #recordDetailDialog::backdrop { background:#12212c80; }
+    #recordDetailBody { overflow-x:auto; }
+    .record-row { cursor:pointer; }
+    .record-row:hover { background:var(--card2); }
+    .record-row:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+    .record-detail-summary { display:flex; flex-wrap:wrap; gap:12px 24px; padding:12px 0; }
+    .record-detail-summary span { display:block; color:var(--muted); font-size:12px; }
+    .record-detail-summary strong { display:block; }
+    .record-detail-table { width:100%; border-collapse:collapse; min-width:650px; }
+    .record-detail-table th,.record-detail-table td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--border); vertical-align:top; }
+    .record-detail-table small { display:block; color:var(--muted); }
     @media (max-width:640px) { .owner-detail-row { grid-template-columns:1fr 1fr; } }
     .stat-card-link { appearance:none; width:100%; text-align:left; font:inherit; cursor:pointer; transition:border-color .15s,box-shadow .15s,transform .15s; }
     .stat-card-link:hover { border-color:var(--accent); box-shadow:var(--shadow); transform:translateY(-1px); }
@@ -1065,7 +1079,7 @@
         <div id="ownerOverview"></div>
         <section id="ownerDetail" class="card" hidden aria-live="polite"></section>
         <section class="card pnl-summary" aria-label="Toplam kâr ve zarar">
-          <div>Toplam kâr / zarar<strong id="pnlTotal">—</strong></div>
+          <div>Toplam kâr / zarar<strong id="pnlTotal">—</strong><small id="pnlTotalUsd"></small></div>
           <div>Alış maliyeti<strong id="costTotal">—</strong></div>
           <div>Güncel değer<strong id="pricedTotal">—</strong></div>
           <small id="pnlScope"></small>
@@ -1173,7 +1187,8 @@
           </div>
           <div class="stat-card" id="crypto-pnl-box">
             <div class="stat-label">📈 Coin Listesi Kâr / Zarar</div>
-            <div class="stat-main" id="crypto-pnl-usd">$0,00</div>
+            <div class="stat-main" id="crypto-pnl-try">0 TL</div>
+            <div class="stat-sub" id="crypto-pnl-usd">$0,00</div>
             <div class="stat-sub" id="crypto-pnl-sub">Maliyet girilen coinler</div>
           </div>
           <div class="stat-card">
@@ -1437,6 +1452,10 @@
       <div class="btn-row"><button type="button" class="btn btn-outline" onclick="this.closest('dialog').close()">Vazgeç</button>
         <button type="submit" class="btn btn-primary" id="expenseSubmit">Masrafı kaydet</button></div>
     </form>
+  </dialog>
+  <dialog id="recordDetailDialog" aria-labelledby="recordDetailTitle">
+    <div class="modal-ttl"><span id="recordDetailTitle">Dönem kaydı</span><button type="button" class="modal-close" onclick="this.closest('dialog').close()" aria-label="Kapat">×</button></div>
+    <div id="recordDetailBody"></div>
   </dialog>
   <div class="modal-ov" id="assetModal" onclick="if(event.target===this) closeAssetModal()">
     <div class="modal-bx">
@@ -1785,7 +1804,7 @@
         const pnl = t.pricedTotal - t.costTotal;
         const status = t.costTotal
           ? '<span style="color:var(--' + (pnl < 0 ? "danger" : "green") + ')">Kâr / zarar ' +
-            pnlText(pnl, pnl / t.costTotal * 100) + ' · ' + t.costCount + ' varlık</span>'
+            pnlWithUsdHtml(pnl, pnl / t.costTotal * 100, v.usdTryRate) + ' · ' + t.costCount + ' varlık</span>'
           : 'Maliyet girilmedi';
         const overviewCard = !renderRows;
         const headingTag = overviewCard ? "button" : "div";
@@ -1819,7 +1838,7 @@
         '<div class="owner-detail-list">' + (rows.map(({item,values}) => {
           const cost = values.hasCost ? preciseTry(values.costTry) : "Maliyet girilmedi";
           const pnl = values.hasCost ? '<strong style="color:var(--' + (values.pnlTry < 0 ? "danger" : "green") + ')">' +
-            pnlText(values.pnlTry, values.pnlPct) + '</strong>' : '<strong>Maliyet yok</strong>';
+            pnlWithUsdHtml(values.pnlTry, values.pnlPct, v.usdTryRate) + '</strong>' : '<strong>Maliyet yok</strong>';
           return '<article class="owner-detail-row"><div><b>' + escapeHtml(item.name) + '</b><small>' +
             escapeHtml([item.institution, item.symbol, Number(item.quantity).toLocaleString("tr-TR") + " adet"].filter(Boolean).join(" · ")) +
             '</small></div><div><small>Alış maliyeti</small><b>' + cost + '</b><small>' +
@@ -1915,11 +1934,17 @@
         (percent / 100).toLocaleString("tr-TR", {style:"percent", maximumFractionDigits:2}) + ")";
     }
 
+    function pnlWithUsdHtml(valueTry, percent, usdTryRate) {
+      const rate = Number(usdTryRate) || 0;
+      return pnlText(valueTry, percent) + '<small class="pnl-usd">' + fmtUsd(rate > 0 ? valueTry / rate : 0) + '</small>';
+    }
+
     function renderOverviewAndSections(v) {
       const t = computePortfolioTotals(v);
       const pnl = t.pricedTotal - t.costTotal;
       const total = document.getElementById("pnlTotal");
       total.textContent = t.costTotal ? pnlText(pnl, pnl / t.costTotal * 100) : "—";
+      document.getElementById("pnlTotalUsd").textContent = t.costTotal && v.usdTryRate > 0 ? fmtUsd(pnl / v.usdTryRate) : "";
       total.style.color = pnl > 0 ? "var(--green)" : pnl < 0 ? "var(--danger)" : "var(--text)";
       document.getElementById("costTotal").textContent = t.costTotal ? preciseTry(t.costTotal) : "—";
       document.getElementById("pricedTotal").textContent = t.costTotal ? preciseTry(t.pricedTotal) : "—";
@@ -2014,7 +2039,7 @@
       let pnlBadge = "";
       if (av.hasCost) {
         pnlBadge = '<span class="' + (av.pnlTry >= 0 ? "badge-green" : "badge-red") +
-          '">' + pnlText(av.pnlTry, av.pnlPct) + '</span>';
+          '">' + pnlWithUsdHtml(av.pnlTry, av.pnlPct, getValues().usdTryRate) + '</span>';
       }
 
       const rowHtml = `
@@ -2101,10 +2126,12 @@
       if (t.cryptoHasCost) {
         const sign = t.cryptoItemsPnlUsd >= 0 ? "+" : "";
         pnlBox.className = "stat-card " + (t.cryptoItemsPnlUsd > 0.01 ? "profit" : t.cryptoItemsPnlUsd < -0.01 ? "loss" : "");
+        document.getElementById("crypto-pnl-try").textContent = `${sign}${preciseTry(t.cryptoItemsPnlUsd * v.usdTryRate)}`;
         document.getElementById("crypto-pnl-usd").textContent = `${sign}${fmtUsd(t.cryptoItemsPnlUsd)}`;
         document.getElementById("crypto-pnl-sub").textContent = "Coin listesi maliyet farkı";
       } else {
         pnlBox.className = "stat-card";
+        document.getElementById("crypto-pnl-try").textContent = "—";
         document.getElementById("crypto-pnl-usd").textContent = "—";
         document.getElementById("crypto-pnl-sub").textContent = "Maliyet girilen coin yok";
       }
@@ -2328,8 +2355,8 @@
         currency:form.assetCurrency.value, unitPrice:goods ? readCost("assetUnitPrice") : Number(form.assetUnitPrice.value),
         costCurrency:form.costCurrency.value, costMode:form.costMode.value, costPrice:cost
       }, getValues());
-      out.textContent = "Toplam maliyet " + preciseTry(av.costTry) +
-        (av.valueTry > 0 ? " · Kâr / zarar " + pnlText(av.pnlTry, av.pnlPct) : "");
+      out.innerHTML = "Toplam maliyet " + preciseTry(av.costTry) +
+        (av.valueTry > 0 ? " · Kâr / zarar<br><strong>" + pnlText(av.pnlTry, av.pnlPct) + "</strong><small class=\"pnl-usd\">" + fmtUsd(getValues().usdTryRate > 0 ? av.pnlTry / getValues().usdTryRate : 0) + "</small>" : "");
       if (!usdt && av.valueTry > 0 && av.costTry > av.valueTry * 5) {
         warning.hidden = false;
         const unit = { TRY:"TL", USD:"USD", EUR:"EUR", GAU:"GAU" }[form.costCurrency.value] || form.costCurrency.value;
@@ -3048,17 +3075,38 @@
       const v = getValues();
       const t = computePortfolioTotals(v);
       const month = document.getElementById("selectedMonth").value;
+      const assetSnapshot = activeAssets().map(asset => {
+        const av = getAssetValues(asset, v);
+        return {
+          owner:ownerOf(asset), category:asset.category, name:asset.name, institution:asset.institution || "",
+          symbol:asset.symbol, quantity:Number(asset.quantity) || 0, currency:asset.currency, unitPrice:Number(asset.unitPrice) || 0,
+          valueTry:av.valueTry, valueUsd:av.valueUsd, costTry:av.hasCost ? av.costTry : null,
+          costUsd:av.hasCost && v.usdTryRate > 0 ? av.costTry / v.usdTryRate : null,
+          pnlTry:av.hasCost ? av.pnlTry : null, pnlUsd:av.hasCost && v.usdTryRate > 0 ? av.pnlTry / v.usdTryRate : null,
+          notes:asset.notes || "", included:true, pending:Boolean(asset.pending),
+          expenses:Array.isArray(asset.expenses) ? asset.expenses.map(expense => ({...expense})) : []
+        };
+      });
+      if (v.includeSolCalcInTotal && v.initialTotalTry > 0) {
+        assetSnapshot.push({ owner:"Ben", category:"crypto", name:"SOL hesaplayıcısı", institution:"", symbol:"SOL",
+          quantity:Number(v.totalSolAfterStake) || 0, currency:"USD", unitPrice:Number(v.currentPriceUsd) || 0,
+          valueTry:v.currentNetTry, valueUsd:v.currentNetUsd, costTry:v.initialTotalTry,
+          costUsd:v.usdTryRate > 0 ? v.initialTotalTry / v.usdTryRate : null,
+          pnlTry:v.currentProfitTry, pnlUsd:v.currentProfitUsd, notes:"", included:true, expenses:[] });
+      }
+      const totalPnlTry = t.pricedTotal - t.costTotal;
       const payload = {
         month,
         dateSaved: new Date().toLocaleDateString("tr-TR"),
         currentPriceUsd: v.currentPriceUsd,
         totalSol: Number(v.totalSolAfterStake.toFixed(4)),
-        initialUsd: Number(v.initialTotalUsd.toFixed(2)),
+        initialUsd: Number((v.usdTryRate > 0 ? t.costTotal / v.usdTryRate : 0).toFixed(2)),
         portfolioUsd: Number(t.totalUsd.toFixed(2)),
         portfolioTry: Math.round(t.totalTry),
-        diffUsd: Number(v.currentProfitUsd.toFixed(2)),
-        diffTry: Math.round(v.currentProfitTry),
-        diffPct: Number(v.currentProfitPct.toFixed(2))
+        diffUsd: Number((v.usdTryRate > 0 ? totalPnlTry / v.usdTryRate : 0).toFixed(2)),
+        diffTry: Math.round(totalPnlTry),
+        diffPct: Number((t.costTotal > 0 ? totalPnlTry / t.costTotal * 100 : 0).toFixed(2)),
+        assetSnapshot
       };
       if (!useApi) {
         const rec = { id: Date.now(), ...payload };
@@ -3163,35 +3211,45 @@
             <tr>
               <th>Dönem</th>
               <th>Kayıt Tarihi</th>
-              <th>SOL Fiyatı</th>
-              <th>Toplam SOL</th>
-              <th>Toplam Varlık</th>
-              <th>SOL Anapara Farkı</th>
+              <th>Toplam</th>
               <th>İşlem</th>
             </tr>
           </thead>
           <tbody>
             ${records.map((r) => {
-              const isPos = r.diffUsd >= 0;
-              const s = isPos ? "+" : "";
               return `
-                <tr>
+                <tr class="record-row" tabindex="0" role="button" aria-label="${escapeHtml(r.month)} dönem kaydının detaylarını aç" onclick="openRecordDetails(${Number(r.id)})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openRecordDetails(${Number(r.id)})}">
                   <td><strong>${escapeHtml(r.month)}</strong></td>
                   <td>${escapeHtml(r.dateSaved)}</td>
-                  <td>$${r.currentPriceUsd}</td>
-                  <td>${r.totalSol} SOL</td>
-                  <td><strong>${fmtTry(r.portfolioTry)}</strong><br><small style="color:var(--muted);">${fmtUsd(r.portfolioUsd)}</small></td>
-                  <td><span class="${isPos ? "badge-green" : "badge-red"}">${s}${fmtUsd(r.diffUsd)} (${s}%${r.diffPct})</span></td>
-                  <td><button type="button" class="icon-btn del" title="Sil" onclick="deleteRecord(${r.id})">✕</button></td>
+                  <td><strong>${fmtTry(r.portfolioTry)}</strong><br><small class="pnl-usd">${fmtUsd(r.portfolioUsd)}</small></td>
+                  <td><button type="button" class="icon-btn del" title="Sil" aria-label="${escapeHtml(r.month)} kaydını sil" onclick="event.stopPropagation();deleteRecord(${Number(r.id)})">✕</button></td>
                 </tr>
               `;
             }).join("")}
           </tbody>
         </table>
       `;
-      if (a.category !== "goods" || a.pending) return rowHtml;
-      return '<div class="goods-entry">' + rowHtml + '<div class="goods-expense-menu"><button type="button" class="btn btn-outline" onclick="openExpenseDialog(' + a.id + ')">＋ Masraf ekle</button>' +
-        (expenseTotal > 0 ? '<span>Toplam masraf: ' + preciseTry(expenseTotal) + '</span>' : '<span>Araç masraflarını kaydedin</span>') + '</div>' + expenseHistoryHtml(a) + '</div>';
+    }
+
+    function openRecordDetails(id) {
+      const record = records.find(item => Number(item.id) === Number(id));
+      if (!record) return;
+      const items = Array.isArray(record.assetSnapshot) ? record.assetSnapshot : [];
+      document.getElementById("recordDetailTitle").textContent = record.month + " · Kayıt ayrıntıları";
+      const body = document.getElementById("recordDetailBody");
+      const pnlClass = Number(record.diffTry) < 0 ? "badge-red" : "badge-green";
+      const pnlUsd = Number(record.diffUsd) || 0;
+      body.innerHTML = '<div class="record-detail-summary"><div><span>Toplam varlık</span><strong>' + fmtTry(record.portfolioTry) + '</strong><small>' + fmtUsd(record.portfolioUsd) + '</small></div>' +
+        '<div><span>Toplam kâr / zarar</span><strong class="' + pnlClass + '">' + (Number(record.diffTry) > 0 ? "+" : "") + preciseTry(Number(record.diffTry) || 0) + '</strong><small>' + (pnlUsd > 0 ? "+" : "") + fmtUsd(pnlUsd) + '</small></div>' +
+        '<div><span>Kayıt tarihi</span><strong>' + escapeHtml(record.dateSaved) + '</strong></div></div>' +
+        (items.length ? '<table class="record-detail-table"><thead><tr><th>Varlık</th><th>Sahip / Hesap</th><th>Miktar</th><th>Güncel değer</th><th>Alış maliyeti</th><th>Kâr / zarar</th></tr></thead><tbody>' + items.map(item => {
+          const ownerName = item.owner === "Ben" ? "Benim hesabım" : item.owner || "—";
+          const detail = [item.institution, item.symbol].filter(Boolean).map(escapeHtml).join(" · ");
+          const cost = item.costTry == null ? "Maliyet yok" : preciseTry(item.costTry);
+          const pnl = item.pnlTry == null ? "—" : ((Number(item.pnlTry) > 0 ? "+" : "") + preciseTry(Number(item.pnlTry)) + '<small>' + ((Number(item.pnlUsd) > 0 ? "+" : "") + fmtUsd(Number(item.pnlUsd) || 0)) + '</small>');
+          return '<tr><td><strong>' + escapeHtml(item.name || "Varlık") + '</strong><small>' + detail + (item.pending ? " · Dağıtılmamış satış" : "") + '</small></td><td>' + escapeHtml(ownerName) + '</td><td>' + fmtQty(item.quantity) + ' ' + escapeHtml(item.symbol || "") + '</td><td><strong>' + preciseTry(Number(item.valueTry) || 0) + '</strong><small>' + fmtUsd(Number(item.valueUsd) || 0) + '</small></td><td>' + cost + (item.costUsd == null ? "" : '<small>' + fmtUsd(item.costUsd) + '</small>') + '</td><td>' + pnl + '</td></tr>';
+        }).join("") + '</tbody></table>' : '<p style="padding:10px 0;color:var(--muted)">Bu kayıt daha eski; oluşturulduğu dönemde ayrıntılı varlık listesi saklanmamış.</p>');
+      document.getElementById("recordDetailDialog").showModal();
     }
 
     function exportCsv() {
@@ -3199,9 +3257,9 @@
         showToast("İndirilecek kayıt bulunamadı!");
         return;
       }
-      const headers = ["Dönem", "Kayıt Tarihi", "SOL Fiyatı (USD)", "Toplam SOL", "Başlangıç Anapara (USD)", "Toplam Varlık (USD)", "Toplam Varlık (TL)", "SOL Fark (USD)", "Değişim (%)"];
+      const headers = ["Dönem", "Kayıt Tarihi", "Toplam Varlık (TL)", "Toplam Varlık (USD)", "Kâr / Zarar (TL)", "Kâr / Zarar (USD)", "Değişim (%)"];
       const rows = records.map((r) => [
-        r.month, r.dateSaved, r.currentPriceUsd, r.totalSol, r.initialUsd, r.portfolioUsd, r.portfolioTry, r.diffUsd, "%" + r.diffPct
+        r.month, r.dateSaved, r.portfolioTry, r.portfolioUsd, r.diffTry, r.diffUsd, "%" + r.diffPct
       ]);
       const csv = "\uFEFF" + [headers.join(";"), ...rows.map((e) => e.join(";"))].join("\n");
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
