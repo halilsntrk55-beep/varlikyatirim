@@ -10,7 +10,7 @@
     (function(){
       try {
         var t = localStorage.getItem('varlikyatirim-theme');
-        if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+        document.documentElement.dataset.theme = t === 'dark' || t === 'light' ? t : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       } catch (e) {}
     })();
   </script>
@@ -882,6 +882,58 @@
     .price-summary strong { display: block; color: var(--text); font-size: 1.3rem; }
     .price-summary p { grid-column: 1 / -1; margin: 0; }
     @media(max-width:680px){ .price-summary { grid-template-columns: 1fr; } }
+    :root { color-scheme: light; --bg:#f5f5f1; --card:#fff; }
+    html[data-theme="dark"] { color-scheme:dark; }
+    body, button, input, select { font-family:"IBM Plex Sans", "Segoe UI", sans-serif; }
+    .stat-main, .market, #historyText, .li-val { font-variant-numeric:tabular-nums; }
+    #coinPrices, .auto-label { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:13px; }
+    .history small { color:var(--text2); font-size:12px; }
+    .auto-label input { width:18px; height:18px; accent-color:var(--accent); }
+    #coinPrices { margin:0 0 14px; }
+    #coinPrices button, #historyCurrency { background:var(--card2); color:var(--text); border:1px solid var(--border); border-radius:9px; cursor:pointer; padding:9px 12px; font-weight:600; }
+    #historyCurrency { width:auto; }
+    #coinPrices button:hover { border-color:var(--accent); }
+    #historyText { font-size:18px; font-weight:600; margin:10px 0; }
+    #historyBars:not([hidden]) { display:flex; gap:3px; margin:10px 0; border-bottom:1px solid var(--border); }
+    #historyBars button { flex:1; min-width:0; padding:0 0 6px; background:none; border:0; color:var(--text2); cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:end; gap:5px; height:125px; font-size:11px; }
+    #historyBars i { background:var(--accent); opacity:.35; width:min(80%,52px); border-radius:5px 5px 0 0; }
+    #historyBars button:is(:hover,[aria-pressed=true]) i { opacity:1; }
+    #section-overview .stat-card:first-child { background:#183f38; border-color:transparent; }
+    #section-overview .stat-card:first-child :is(.stat-main,.stat-label,.stat-sub,.stat-badge) { color:#f2fff9; }
+    #section-overview .stat-card:first-child .stat-badge { background:#ffffff18; }
+    #section-overview .stat-card:not(:first-child) { background:var(--card); border-color:var(--border); }
+    #section-overview .stat-card:not(:first-child) .stat-main { color:var(--text); }
+    .grid-2 { grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); }
+    .card,.stat-card,.form-group,.modal-grp { min-width:0; overflow-wrap:anywhere; }
+    :focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+    @media(max-width:700px) {
+      .logo-text small,.theme-toggle span { display:none; }
+      .theme-toggle button { padding:6px; font-size:12px; }
+      .hero-tags { width:100%; }
+      .hero-tags button { flex:1; min-height:42px; }
+      #section-overview .grid-3 { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+      #section-overview .stat-card:first-child { grid-column:1/-1; }
+      #section-overview .stat-card { padding:12px; }
+      #section-overview .stat-card:not(:first-child) .stat-main { font-size:clamp(15px,4vw,20px); }
+      .save-bar,.card-title,.skill-top { flex-wrap:wrap; }
+      .save-bar > * { min-width:0; }
+      input,select { max-width:100%; min-width:0; }
+    }
+    .hero-strip { align-items:center; }
+    #feedStatus { display:block; margin-top:5px; font-size:12px; color:var(--text2); }
+    .market { margin:0 0 0 auto; display:grid; grid-template-columns:repeat(4,auto); gap:0; border:1px solid var(--border); border-radius:14px; background:var(--card); padding:11px 0; }
+    .market span { padding:0 16px; font-size:12px; color:var(--text2); }
+    .market span + span { border-left:1px solid var(--border); }
+    .market b { color:var(--text); display:block; margin:3px 0 0; font-size:14px; white-space:nowrap; }
+    html[data-theme="dark"] .btn-outline { color:var(--text); }
+    html[data-theme="dark"] .stat-label { color:var(--text2); }
+    @media(max-width:1000px) {
+      .market { order:3; width:100%; grid-template-columns:repeat(4,1fr); }
+    }
+    @media(max-width:570px) {
+      .market { order:0; grid-template-columns:repeat(2,1fr); row-gap:12px; }
+      .market span:nth-child(3) { border:0; }
+    }
   </style>
 </head>
 <body>
@@ -896,8 +948,9 @@
       <span class="header-badge" id="db-status">Neon Bağlanıyor...</span>
       <span class="header-badge" id="ai-status">✨ Gemini AI</span>
       <div class="theme-toggle" role="group" aria-label="Renk teması">
-        <button type="button" data-theme-choice="light" aria-pressed="true"><span aria-hidden="true">☼</span>Aydınlık</button>
-        <button type="button" data-theme-choice="dark" aria-pressed="false"><span aria-hidden="true">☾</span>Karanlık</button>
+        <button type="button" data-theme-choice="system">Sistem</button>
+        <button type="button" data-theme-choice="light" aria-pressed="true"><span aria-hidden="true">☼</span>Açık</button>
+        <button type="button" data-theme-choice="dark" aria-pressed="false"><span aria-hidden="true">☾</span>Koyu</button>
       </div>
     </div>
   </header>
@@ -916,12 +969,18 @@
     <div class="wrap">
       <div class="hero-strip">
         <div>
-          <h1 class="hero-title">Varlıklarım &amp; <span>Yatırım Özeti</span></h1>
-          <p class="hero-subtitle">Bankalar · Kripto &amp; SOL Staking · Altın &amp; Borsa · Canlı Kurlar · Gemini AI</p>
+          <h1 class="hero-title" id="screenTitle">Portföyüm</h1>
+          <small id="feedStatus">Kurlar alınıyor…</small>
         </div>
+        <aside class="market" aria-label="Canlı piyasa fiyatları">
+          <span>USD/TL<b id="fxNow">—</b></span>
+          <span title="PAXG üzerinden hesaplanan tahmini gram altın fiyatı">Gram altın<b id="gramNow">—</b></span>
+          <span>Bitcoin<b id="btcNow">—</b></span>
+          <span>SOL<b id="solNow">—</b></span>
+        </aside>
         <div class="hero-tags">
-          <button type="button" class="btn btn-outline" id="btn-sync-rates" onclick="syncLiveRates(true)">🔄 Canlı Kurları Çek</button>
-          <button type="button" class="btn btn-primary" onclick="openAssetModal('bank')">＋ Varlık Ekle</button>
+          <button type="button" class="btn btn-outline" id="btn-sync-rates" onclick="syncLiveRates(true)">↻ Yenile</button>
+          <button type="button" class="btn btn-primary" onclick="openAssetModal(document.querySelector('#section-crypto.active') ? 'crypto' : document.querySelector('#section-gold.active') ? 'gold' : 'bank')">＋ Varlık Ekle</button>
         </div>
       </div>
 
@@ -929,21 +988,21 @@
       <section id="section-overview" class="view active">
         <div class="grid-3">
           <div class="stat-card expected">
-            <div class="stat-label">💎 Toplam Net Varlık</div>
+            <div class="stat-label">Toplam varlık</div>
             <div class="stat-main" id="ov-total-try">0 TL</div>
             <div class="stat-sub" id="ov-total-usd">$0,00</div>
             <div class="stat-badge" id="ov-total-count">0 varlık kalemi</div>
           </div>
 
           <div class="stat-card">
-            <div class="stat-label">🏦 Banka &amp; Nakit Toplamı</div>
+            <div class="stat-label">Banka ve nakit</div>
             <div class="stat-main" id="ov-bank-try">0 TL</div>
             <div class="stat-sub" id="ov-bank-usd">$0,00</div>
             <div class="stat-badge" id="ov-bank-pct">%0 pay</div>
           </div>
 
           <div class="stat-card profit">
-            <div class="stat-label">🪙 Yatırım Toplamı (Kripto + Altın/Borsa)</div>
+            <div class="stat-label">Yatırımlar</div>
             <div class="stat-main" id="ov-invest-try">0 TL</div>
             <div class="stat-sub" id="ov-invest-usd">$0,00</div>
             <div class="stat-badge" id="ov-invest-pct">%0 pay</div>
@@ -951,6 +1010,14 @@
         </div>
 
         <div class="grid-2">
+          <article class="card history">
+            <div class="card-title"><b>Portföy değeri</b>
+              <select id="historyCurrency" aria-label="Grafik para birimi" onchange="renderHistory()"><option value="Try">TL</option><option value="Usd">USD</option></select>
+            </div>
+            <div id="historyText" aria-live="polite"></div>
+            <div id="historyBars"></div>
+            <small id="historyHint"></small>
+          </article>
           <!-- VARLIK DAĞILIMI -->
           <div class="card">
             <h2 class="card-title">
@@ -960,11 +1027,13 @@
             <div class="skill-list" id="overview-distribution"></div>
           </div>
 
+        </div>
+        <div>
           <!-- PİYASA KURLARI & AY SONU KAYIT -->
           <div class="card">
             <h2 class="card-title">
-              <span class="card-title-left"><span class="category-icon" aria-hidden="true">💱</span><b>Piyasa Kurları &amp; Dönem Kaydı</b></span>
-              <button type="button" class="btn btn-outline" style="padding:5px 10px; font-size:12px;" onclick="syncLiveRates(true)">🔄 Güncelle</button>
+              <span class="card-title-left"><span class="category-icon" aria-hidden="true">💱</span><b>Kurlar ve kayıt</b></span>
+              <label class="auto-label"><input id="autoRates" type="checkbox" checked /> Otomatik kur</label>
             </h2>
             <div class="form-grid">
               <div class="form-group">
@@ -1044,14 +1113,15 @@
         <!-- COIN PORTFÖYÜM -->
         <div class="card">
           <div class="card-title">
-            <span class="card-title-left"><span class="category-icon" aria-hidden="true">🪙</span><b>Kripto Varlıklarım (Coinler)</b></span>
+            <span class="card-title-left"><span class="category-icon" aria-hidden="true">🪙</span><b>Kripto varlıklarım</b></span>
             <div class="btn-row">
               <button type="button" class="btn btn-outline" onclick="syncLiveRates(true)">🔄 Fiyatları Güncelle</button>
               <button type="button" class="btn btn-primary" onclick="openAssetModal('crypto')">＋ Coin Ekle</button>
             </div>
           </div>
+          <div id="coinPrices" aria-label="Hızlı kripto ekleme"></div>
           <div id="crypto-list-wrap"></div>
-          <button type="button" class="btn-add-link" onclick="openAssetModal('crypto')">＋ Yeni kripto para (BTC, ETH, SOL, USDT vb.) ekle</button>
+
         </div>
 
         <!-- MİDAS SOL STAKİNG & HESAPLAYICI -->
@@ -1352,15 +1422,19 @@
     /* Theme switcher */
     (function(){
       const buttons = [...document.querySelectorAll('[data-theme-choice]')];
-      let saved = 'light';
-      try { saved = localStorage.getItem('varlikyatirim-theme') || 'light'; } catch {}
-      function apply(theme) {
-        document.documentElement.dataset.theme = theme;
-        buttons.forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.themeChoice === theme)));
-        try { localStorage.setItem('varlikyatirim-theme', theme); } catch {}
+      const system = matchMedia('(prefers-color-scheme: dark)');
+      let choice = localStorage.getItem('varlikyatirim-theme') || 'system';
+      function apply() {
+        document.documentElement.dataset.theme = choice === 'system' ? (system.matches ? 'dark' : 'light') : choice;
+        buttons.forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.themeChoice === choice)));
       }
-      buttons.forEach(btn => btn.addEventListener('click', () => apply(btn.dataset.themeChoice)));
-      apply(saved === 'dark' ? 'dark' : 'light');
+      buttons.forEach(btn => btn.addEventListener('click', () => {
+        choice = btn.dataset.themeChoice;
+        localStorage.setItem('varlikyatirim-theme', choice);
+        apply();
+      }));
+      system.addEventListener('change', apply);
+      apply();
     })();
 
     const DEFAULT_TIERS = [
@@ -1428,6 +1502,9 @@
         document.getElementById(`section-${id}`).classList.toggle("active", id === tab);
         document.getElementById(`tab-btn-${id}`).classList.toggle("active", id === tab);
       });
+      document.getElementById("screenTitle").textContent = {
+        overview: "Portföyüm", banks: "Bankalar", crypto: "Kripto", gold: "Altın ve borsa", records: "Dönem kayıtları", ai: "Portföy analizi"
+      }[tab];
       if (tab === "crypto") renderTiers();
       if (tab === "records") renderRecords();
     }
@@ -1487,7 +1564,7 @@
       const rawValue = qty * unitPrice;
 
       let valueTry = rawValue;
-      if (asset.currency === "USD") valueTry = rawValue * (quote?.usdTry ?? v.usdTryRate);
+      if (asset.currency === "USD") valueTry = rawValue * v.usdTryRate;
       else if (asset.currency === "EUR") valueTry = rawValue * v.eurTryRate;
       else if (asset.currency === "GAU") valueTry = rawValue * v.gramAltinTry;
 
@@ -1776,7 +1853,7 @@
       document.getElementById("target-gap").textContent = gap;
     }
 
-    function recalc() {
+    function recalc(save = true) {
       const v = getValues();
       updatePriceSummary(v);
       document.getElementById("days-label").textContent = v.stakingDays + " Gün";
@@ -1805,9 +1882,20 @@
       document.getElementById("rec-count").textContent = records.length;
       renderTiers();
       renderOverviewAndSections(v);
-      scheduleSaveSettings();
+      if (save) scheduleSaveSettings();
     }
 
+    const autoRates = document.getElementById("autoRates");
+    autoRates.checked = localStorage.getItem("autoRates") !== "off";
+    function lockRates() {
+      for (const id of ["usdTryRate", "currentPriceUsd"]) document.getElementById(id).readOnly = autoRates.checked;
+    }
+    lockRates();
+    autoRates.onchange = () => {
+      localStorage.setItem("autoRates", autoRates.checked ? "on" : "off");
+      lockRates();
+      refreshCoins();
+    };
     let coinRates = null;
     let pendingRates = null;
     function requestRates() {
@@ -1824,7 +1912,7 @@
       if (asset.category !== "crypto" || asset.currency !== "USD") return null;
       const price = coinRates?.cryptoUsd?.[asset.symbol.trim().toUpperCase()];
       if (!(price > 0 && coinRates.usdTry > 0)) return null;
-      return { price, usdTry: coinRates.usdTry, time: new Date(coinRates.updatedAt).toLocaleTimeString("tr-TR") };
+      return { price, usdTry: autoRates.checked ? coinRates.usdTry : getValues().usdTryRate, time: new Date(coinRates.updatedAt).toLocaleTimeString("tr-TR") };
     }
 
     function readQuantity() {
@@ -1857,15 +1945,53 @@
         : "1 " + symbol + " ≈ " + fmtUsd(quote.price) + " · " + quote.time;
     }
 
+    function updateMarket() {
+      const sol = coinRates?.cryptoUsd?.SOL;
+      const fx = coinRates?.usdTry;
+      const gram = coinRates?.gramAltinTry;
+      const btc = coinRates?.cryptoUsd?.BTC;
+      document.getElementById("gramNow").textContent = gram > 0 ? "≈ " + fmtTry(gram) : "—";
+      document.getElementById("btcNow").textContent = btc > 0 ? fmtUsd(btc) : "—";
+      if (autoRates.checked) {
+        if (fx > 0) document.getElementById("usdTryRate").value = fx;
+        if (sol > 0) document.getElementById("currentPriceUsd").value = sol;
+      }
+      document.getElementById("fxNow").textContent = fx > 0 ? fmtQty(fx) : "—";
+      document.getElementById("solNow").textContent = sol > 0 ? fmtUsd(sol) : "—";
+      document.getElementById("feedStatus").textContent = fx > 0 && sol > 0 && gram > 0 && btc > 0
+        ? "Son güncelleme " + new Date(coinRates.updatedAt).toLocaleTimeString("tr-TR") + (autoRates.checked ? "" : " · Elle hesaplama")
+        : "Bazı fiyatlar alınamadı";
+      const symbols = new Set(["BTC", "ETH", "SOL", "USDT"]);
+      for (const a of assets) if (a.category === "crypto") symbols.add(a.symbol);
+      const list = document.getElementById("coinPrices");
+      list.replaceChildren();
+      for (const symbol of symbols) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.title = symbol + " ekle";
+        const price = coinRates?.cryptoUsd?.[symbol];
+        button.textContent = symbol + "  " + (price > 0 ? (price < 1 ? "$" + fmtQty(price) : fmtUsd(price)) : "—") + "  +";
+        button.onclick = () => {
+          openAssetModal("crypto");
+          document.getElementById("assetSymbol").value = symbol;
+          document.getElementById("assetUnitPrice").value = "";
+          previewCoin();
+          document.getElementById("assetQuantity").focus();
+        };
+        list.append(button);
+      }
+    }
+
     async function refreshCoins() {
       const editing = () => document.getElementById("assetModal").classList.contains("open") &&
         document.getElementById("assetCategory").value === "crypto";
-      if (!editing() && !assets.some(a => a.category === "crypto" && a.currency === "USD")) return;
+      if (document.visibilityState === "hidden") return;
       const request = requestRates();
       if (editing()) previewCoin();
       try { await request; } catch { /* Show saved values with a status label. */ }
       if (editing()) previewCoin();
-      renderOverviewAndSections(getValues());
+      updateMarket();
+      recalc(false);
     }
 
     document.getElementById("assetForm").addEventListener("input", event => {
@@ -1879,12 +2005,10 @@
       if (btn) { btn.disabled = true; btn.textContent = "⏳ Çekiliyor..."; }
       try {
         const rates = await requestRates();
-        if (rates.usdTry > 0) document.getElementById("usdTryRate").value = rates.usdTry.toFixed(2);
+        updateMarket();
         if (rates.eurTry > 0) document.getElementById("eurTryRate").value = rates.eurTry.toFixed(2);
         if (rates.gramAltinTry > 0) document.getElementById("gramAltinTry").value = Math.round(rates.gramAltinTry);
-        if (rates.cryptoUsd && rates.cryptoUsd.SOL > 0) {
-          document.getElementById("currentPriceUsd").value = rates.cryptoUsd.SOL.toFixed(2);
-        }
+
 
         const updates = [];
         assets.forEach((a) => {
@@ -1919,9 +2043,11 @@
         recalc();
         if (notifyUser) showToast("Canlı kurlar, altın ve coin fiyatları güncellendi!");
       } catch (err) {
+        updateMarket();
+        recalc(false);
         if (notifyUser) showToast("Kurlar alınamadı: " + err.message);
       } finally {
-        if (btn) { btn.disabled = false; btn.textContent = "🔄 Canlı Kurları Çek"; }
+        if (btn) { btn.disabled = false; btn.textContent = "↻ Yenile"; }
       }
     }
 
@@ -2266,7 +2392,53 @@
       }
     }
 
+    function renderHistory() {
+      const currency = document.getElementById("historyCurrency").value;
+      const fmt = currency === "Usd" ? fmtUsd : fmtTry;
+      const months = Array.from({ length: 12 }, (_, i) =>
+        new Date(2020, i, 1).toLocaleDateString("tr-TR", { month: "long" }));
+      const points = records.map(r => {
+        const [name, year] = r.month.split(" ");
+        const month = months.indexOf(name);
+        return { label: r.month, short: name.slice(0, 3), index: Number(year) * 12 + month,
+          month, value: Number(r["portfolio" + currency]) };
+      }).filter(p => p.month >= 0 && Number.isFinite(p.index) && Number.isFinite(p.value))
+        .sort((a,b) => a.index - b.index).slice(-12);
+      const text = document.getElementById("historyText");
+      const hint = document.getElementById("historyHint");
+      const bars = document.getElementById("historyBars");
+      bars.replaceChildren();
+      bars.hidden = !points.length;
+      if (!points.length) {
+        text.textContent = "Henüz dönem kaydı yok";
+        hint.textContent = "Aşağıdan ayı seçip “Dönemi Kaydet” ile ilk değeri ekleyin. İkinci kayıttan sonra değişimi görebilirsiniz.";
+        return;
+      }
+      const first = points[0], last = points.at(-1);
+      const delta = last.value - first.value;
+      const change = first.value > 0 ? (delta / first.value).toLocaleString("tr-TR", { style:"percent", maximumFractionDigits:1, signDisplay:"exceptZero" }) : fmt(delta);
+      hint.textContent = points.length > 1 ? first.label + " – " + last.label + " · " + change + " değişim (para giriş ve çıkışları dahil)" : "Değişim için bir dönem daha kaydedin.";
+      const max = Math.max(1, ...points.map(p => Math.abs(p.value)));
+      points.forEach((p, i) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.title = p.label + " · " + fmt(p.value);
+        button.setAttribute("aria-label", button.title);
+        const bar = document.createElement("i");
+        bar.style.height = Math.max(2, 94 * Math.abs(p.value) / max) + "px";
+        if (p.value < 0) bar.style.background = "var(--danger)";
+        button.append(bar, points.length > 6 && i % 2 ? "·" : p.short);
+        button.onclick = () => {
+          for (const item of bars.children) item.setAttribute("aria-pressed", String(item === button));
+          text.textContent = button.title;
+        };
+        bars.append(button);
+        if (p === last) button.click();
+      });
+    }
+
     function renderRecords() {
+      renderHistory();
       const wrap = document.getElementById("records-table-wrap");
       if (records.length === 0) {
         wrap.innerHTML = `<p style="color:var(--muted); text-align:center; padding:24px;">Henüz dönem kaydı yok. Genel Özet sekmesinden ay seçip "💾 Dönemi Kaydet" butonuna basabilirsiniz.</p>`;
