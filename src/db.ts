@@ -160,6 +160,9 @@ function mapRecord(row: Row): MonthlyRecord {
 }
 
 function mapAsset(row: Row): AssetItem {
+  const quantity = Number(row.quantity ?? 0);
+  const storedCost = Number(row.cost_price ?? 0);
+  const oldCostWasPerUnit = row.cost_mode !== "total";
   return {
     id: Number(row.id),
     category: row.is_goods ? "goods" : normalizeCategory(row.category),
@@ -168,11 +171,11 @@ function mapAsset(row: Row): AssetItem {
     institution: String(row.institution ?? ""),
     name: String(row.name ?? ""),
     symbol: String(row.symbol ?? "TRY"),
-    quantity: Number(row.quantity ?? 0),
+    quantity,
     unitPrice: Number(row.unit_price ?? 1),
-    costPrice: Number(row.cost_price ?? 0),
+    costPrice: oldCostWasPerUnit ? storedCost * quantity : storedCost,
     costCurrency: normalizeCurrency(row.cost_currency ?? row.currency),
-    costMode: row.cost_mode === "total" ? "total" : "unit",
+    costMode: "total",
     owner: String(row.owner_name ?? ""),
     currency: normalizeCurrency(row.currency),
     notes: String(row.notes ?? ""),

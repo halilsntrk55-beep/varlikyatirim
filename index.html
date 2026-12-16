@@ -962,6 +962,7 @@
     .goods-expense-menu .btn { font-size:12px; padding:5px 9px; }
     .goods-expense-history { margin:3px 10px 8px 50px; color:var(--muted); font-size:12px; }
     .goods-expense-history p { margin:4px 0; }
+    .form-static-value { padding:10px; background:var(--card2); color:var(--text2); border:1px solid var(--border); border-radius:8px; }
     #expenseDialog { margin:auto; width:min(94vw,450px); border:1px solid var(--border); border-radius:16px; color:var(--text); background:var(--card); padding:22px; }
     #expenseDialog::backdrop { background:#12212c80; }
     #expenseDialog :is(label,p) { display:block; margin:12px 0 5px; font-size:14px; }
@@ -1528,11 +1529,9 @@
             <input type="text" inputmode="decimal" id="assetCostPrice" placeholder="Örn. 2.379.158,50" />
           </div>
           <div class="modal-grp">
-            <label for="costMode">Maliyet hesabı</label>
-            <select id="costMode">
-              <option value="unit">Birim alış fiyatı</option>
-              <option value="total">Ödediğim toplam</option>
-            </select>
+            <label>Alış maliyeti hesabı</label>
+            <div class="form-static-value">Toplam tutar · miktarın tamamı için</div>
+            <input type="hidden" id="costMode" value="total" />
           </div>
           <div class="modal-grp">
             <label for="costCurrency">Bu tutarın para birimi</label>
@@ -1642,8 +1641,14 @@
     const assetKey = "varlikyatirim_assets";
     let localSnapshot = null;
     function readLocalAssets() {
-      localSnapshot = localStorage.getItem(assetKey);
-      assets = JSON.parse(localSnapshot || "[]");
+      const raw = localStorage.getItem(assetKey);
+      assets = JSON.parse(raw || "[]").map(asset => ({
+        ...asset,
+        costPrice:asset.costMode === "unit" ? (Number(asset.costPrice) || 0) * (Number(asset.quantity) || 0) : Number(asset.costPrice) || 0,
+        costMode:"total",
+      }));
+      localSnapshot = JSON.stringify(assets);
+      if (localSnapshot !== raw) localStorage.setItem(assetKey, localSnapshot);
     }
     function saveLocalAssets(next = assets) {
       if (localStorage.getItem(assetKey) !== localSnapshot) {
@@ -1741,7 +1746,7 @@
       const valueUsd = isUsdt || asset.currency === "USD" ? rawValue : v.usdTryRate > 0 ? valueTry / v.usdTryRate : 0;
       const rates = { TRY:1, USD:v.usdTryRate, EUR:v.eurTryRate, GAU:v.gramAltinTry };
       const goodsExpenses = asset.category === "goods" ? goodsExpenseTotal(asset) : 0;
-      const costTry = isUsdt ? qty * v.usdTryRate : costPrice * (asset.costMode === "total" ? 1 : qty) * rates[asset.costCurrency || asset.currency] + goodsExpenses;
+      const costTry = isUsdt ? qty * v.usdTryRate : costPrice * rates[asset.costCurrency || asset.currency] + goodsExpenses;
       const hasCost = qty > 0 && costTry > 0;
       const pnlTry = hasCost ? valueTry - costTry : 0;
       const pnlPct = hasCost ? pnlTry / costTry * 100 : 0;
@@ -1809,7 +1814,7 @@
           return '<article class="owner-detail-row"><div><b>' + escapeHtml(item.name) + '</b><small>' +
             escapeHtml([item.institution, item.symbol, Number(item.quantity).toLocaleString("tr-TR") + " adet"].filter(Boolean).join(" · ")) +
             '</small></div><div><small>Alış maliyeti</small><b>' + cost + '</b><small>' +
-            (item.symbol?.toUpperCase() === "USDT" || item.costMode !== "total" ? "Birim ortalama" : "Toplam giriş") + '</small></div><div><small>Güncel değer</small><b>' +
+            'Toplam tutar' + '</small></div><div><small>Güncel değer</small><b>' +
             preciseTry(values.valueTry) + '</b></div><div><small>Kâr / zarar</small>' + pnl + '</div></article>';
         }).join("") || '<p>Bu hesapta varlık bulunamadı.</p>') + '</div>';
       panel.scrollIntoView({ behavior:"smooth", block:"start" });
@@ -2264,17 +2269,18 @@
       const unit = document.getElementById("assetUnitPrice");
       const usdt = form.assetCategory.value === "crypto" && symbol === "USDT";
       form.assetCurrency.disabled = usdt;
-      form.costMode.disabled = usdt;
       form.costCurrency.disabled = usdt;
       if (usdt) {
         form.assetCurrency.value = "USD";
         form.assetUnitPrice.value = "1";
         form.assetUnitPrice.readOnly = true;
-        form.costMode.value = "unit";
+        form.costMode.value = "total";
         form.costCurrency.value = "USD";
-        if (!form.assetCostPrice.value) form.assetCostPrice.value = "1";
+        form.assetCostPrice.value = formatCost(readQuantity() > 0 ? readQuantity() : 0);
+        form.assetCostPrice.readOnly = true;
       } else {
         form.assetUnitPrice.readOnly = false;
+        form.assetCostPrice.readOnly = false;
       }
       if (goods) {
         document.getElementById("assetName").placeholder = "Örn. Motorum, otomobil";
@@ -2282,8 +2288,8 @@
       }
       document.querySelector('label[for="assetUnitPrice"]').textContent = goods ? "Bugünkü değeri (TL)" : "Birim güncel fiyatı";
       const costCurrencyName = { TRY:"TL", USD:"USD", EUR:"EUR", GAU:"GAU" }[form.costCurrency.value] || form.costCurrency.value;
-      document.querySelector('label[for="assetCostPrice"]').textContent = goods ? "Alış maliyeti (TL)" : usdt ? "Ortalama birim alış maliyeti (USD)" :
-        form.costMode.value === "total" ? "Toplam ödediğim tutar (" + costCurrencyName + ")" : "Birim alış fiyatı (" + costCurrencyName + ")";
+      document.querySelector('label[for="assetCostPrice"]').textContent = goods ? "Toplam alış maliyeti (TL)" : usdt ? "Toplam alış maliyeti (USD)" :
+        "Toplam ödediğim tutar (" + costCurrencyName + ")";
       document.querySelector('label[for="assetInstitution"]').textContent = goods ? "Marka / Model" : "Banka / Kurum / Borsa";
       unit.type = goods ? "text" : "number";
       unit.inputMode = "decimal";
@@ -2291,12 +2297,9 @@
       const help = document.getElementById("costModeHelp");
       const warning = document.getElementById("costWarning");
       warning.hidden = true;
-      form.costMode.options[0].textContent = usdt ? "1 USDT = 1 USD" : "Birim ortalama (" + costCurrencyName + "/" + symbol + ")";
-      form.costMode.options[1].textContent = "Tüm miktar için toplam (" + costCurrencyName + ")";
-      help.textContent = usdt ? "USDT, toplam ve kâr/zarar hesaplarında 1 USDT = 1 USD kabul edilir." :
-        form.costMode.value === "total"
-          ? "Buraya tüm miktar için ödediğiniz toplamı girin. Tutar USD ise USD, TL ise para birimini TL seçin."
-          : "Buraya tek bir " + symbol + " için ortalama alış fiyatınızı girin; toplam maliyet miktarla hesaplanır.";
+      form.costMode.value = "total";
+      help.textContent = usdt ? "USDT, 1 USDT = 1 USD kabul edilir; toplam maliyet USDT miktarına göre USD olarak hesaplanır." :
+        "Yalnızca tüm miktar için ödediğiniz toplamı girin; tek hisse/coin alış fiyatı kullanılmaz. Tutar TL ise para birimini TL seçin.";
       const cost = readCost();
       const qty = readQuantity();
       if (!Number.isFinite(cost)) {
@@ -2316,9 +2319,8 @@
         (av.valueTry > 0 ? " · Kâr / zarar " + pnlText(av.pnlTry, av.pnlPct) : "");
       if (!usdt && form.costCurrency.value === "USD" && av.valueTry > 0 && av.costTry > av.valueTry * 5) {
         warning.hidden = false;
-        const basis = form.costMode.value === "total" ? "tüm miktar için toplam" : "her " + symbol + " için birim fiyat";
-        warning.textContent = "Dikkat: " + fmtUsd(cost) + " " + basis + " olarak USD hesabına giriliyor; güncel değer " + fmtUsd(av.rawValue) +
-          ". Bu tutarı TL olarak girdiyseniz para birimini TL yapın. Bu tutar tüm alımınızsa maliyet hesabında toplam seçili olsun.";
+        warning.textContent = "Dikkat: Toplam maliyet " + fmtUsd(cost) + " olarak USD hesabına giriliyor; güncel değer " + fmtUsd(av.rawValue) +
+          ". Tutarı TL olarak girdiyseniz para birimini Türk lirası (TL) seçin.";
       }
     }
 
@@ -2772,7 +2774,7 @@
       }
 
       document.getElementById("costCurrency").value = existing?.symbol?.toUpperCase() === "USDT" ? "USD" : existing ? existing.costCurrency || existing.currency : "TRY";
-      document.getElementById("costMode").value = existing?.symbol?.toUpperCase() === "USDT" ? "unit" : existing?.costMode || "unit";
+      document.getElementById("costMode").value = "total";
       modal.classList.add("open");
       document.getElementById("assetUnitPrice").readOnly = false;
       previewCoin();
@@ -2809,9 +2811,10 @@
         payload.currency = "USD";
         payload.unitPrice = 1;
         payload.costCurrency = "USD";
-        payload.costMode = "unit";
-        if (!(payload.costPrice > 0)) payload.costPrice = 1;
+        payload.costMode = "total";
+        payload.costPrice = payload.quantity;
       }
+      payload.costMode = "total";
       if (!Number.isFinite(payload.costPrice)) return showToast("Maliyeti 2.379.158,50 biçiminde girin.");
       if (!Number.isFinite(payload.quantity)) return showToast("Geçerli bir miktar girin.");
       if (payload.category === "crypto") {
