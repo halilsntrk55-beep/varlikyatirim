@@ -946,6 +946,12 @@
     #ownerOverview:not(:empty) { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr)); gap:12px; margin-bottom:14px; }
     #ownerOverview > small { grid-column:1/-1; color:var(--text2); }
     .owner-group { min-width:0; overflow-wrap:anywhere; }
+    .owner-menu { margin:0 0 8px; border:1px solid var(--border); border-radius:12px; overflow:hidden; background:var(--card); }
+    .owner-menu > summary { list-style:none; cursor:pointer; }
+    .owner-menu > summary::-webkit-details-marker { display:none; }
+    .owner-menu > summary::after { content:"−"; color:var(--accent); font-size:20px; font-weight:700; margin-left:8px; }
+    .owner-menu:not([open]) > summary::after { content:"＋"; }
+    .owner-menu .link-grid { padding:0 8px 8px; }
     .owner-head { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; justify-content:space-between; background:var(--card2); border:1px solid var(--border); padding:12px 14px; border-radius:12px; margin-bottom:8px; }
     #ownerOverview .owner-head { background:var(--card); margin:0; height:100%; }
     .owner-head small { display:block; font-size:12px; color:var(--text2); }
@@ -1878,7 +1884,7 @@
         const pnl = t.pricedTotal - t.costTotal;
         const status = t.costTotal
           ? '<span style="color:var(--' + (pnl < 0 ? "danger" : "green") + ')">Kâr / zarar ' +
-            pnlWithUsdHtml(pnl, pnl / t.costTotal * 100, v.usdTryRate) + ' · ' + t.costCount + ' varlık</span>'
+            pnlWithUsdHtml(pnl, pnl / t.costTotal * 100, v.usdTryRate) + '</span>'
           : 'Maliyet girilmedi';
         const overviewCard = !renderRows;
         const headingTag = overviewCard ? "button" : "div";
@@ -1886,12 +1892,13 @@
           ? ' type="button" class="owner-head owner-overview-card" data-owner="' + escapeHtml(group.name) + '" aria-label="' +
             escapeHtml(group.name === "Ben" ? "Benim hesabım" : group.name) + ' hesabının detayını aç"'
           : ' class="owner-head"';
-        return '<section class="owner-group"><' + headingTag + cardAttrs + '><div><b>' +
+        const heading = '<div><b>' +
           escapeHtml(group.name === "Ben" ? "Benim hesabım" : group.name) +
           '</b><small>' + group.items.length + ' varlık</small></div><div class="owner-value"><b>' +
           preciseTry(t.totalTry) + '</b><small>' + fmtUsd(t.totalUsd) + '</small></div>' +
-          '<small class="owner-pnl">' + status + '</small></' + headingTag + '>' +
-          (renderRows ? renderRows(group.items) : '') + '</section>';
+          '<small class="owner-pnl">' + status + '</small>';
+        if (renderRows) return '<details class="owner-menu" open><summary class="owner-head">' + heading + '</summary>' + renderRows(group.items) + '</details>';
+        return '<section class="owner-group"><' + headingTag + cardAttrs + '>' + heading + '</' + headingTag + '></section>';
       }).join("");
     }
 
