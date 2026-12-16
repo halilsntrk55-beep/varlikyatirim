@@ -582,6 +582,8 @@
       font-size: 15px;
     }
     .li-body { flex: 1; min-width: 0; }
+    .asset-open-target { appearance:none; display:block; padding:0; border:0; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+    .asset-open-target:hover .li-name { color:var(--accent); text-decoration:underline; }
     .li-name { font-size: 14.5px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
     .li-desc { font-size: 12px; color: var(--muted); margin-top: 1px; overflow-wrap: anywhere; }
     .li-right { text-align: right; flex-shrink: 0; }
@@ -1123,8 +1125,11 @@
       <section id="section-assets" class="view">
         <div class="card">
           <div class="card-title"><span class="card-title-left"><span class="category-icon" aria-hidden="true">📋</span><b>Tüm Varlıklar · Ayrıntılı Liste</b></span>
-            <strong id="all-assets-total">—</strong></div>
-          <p class="text-secondary">Hesaplar, yatırımlar, araçlar ve diğer varlıklar sahiplerine göre listelenir. Her satırdan kayıt ayrıntılarına ulaşabilirsiniz.</p>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong id="all-assets-total">—</strong>
+              <select id="allAssetCategory" aria-label="Yeni varlık türü" style="width:auto;padding:8px;border:1px solid var(--border);border-radius:7px;background:var(--card);color:var(--text)">
+                <option value="bank">Banka / nakit</option><option value="crypto">Kripto</option><option value="gold">Altın</option><option value="other">Hisse / fon / diğer</option><option value="goods">Araç / mal</option>
+              </select><button type="button" class="btn btn-primary" onclick="addAssetFromAll()">＋ Varlık ekle</button></div></div>
+          <p class="text-secondary">Bir varlığın adına tıklayınca düzenleme ekranı açılır; adını, miktarını, toplam alış maliyetini ve notunu değiştirebilirsiniz. Satırdaki sil düğmesi kaydı kaldırır.</p>
           <div id="allAssetsList"></div>
         </div>
       </section>
@@ -2015,10 +2020,10 @@
       const rowHtml = `
         <div class="asset-row">
           <span class="li-icon" aria-hidden="true">${icon}</span>
-          <div class="li-body">
-            <div class="li-name">${escapeHtml(a.name)} <small style="color:var(--muted); font-weight:500;">(${escapeHtml(a.symbol)})</small></div>
-            <div class="li-desc">${subParts.join(" · ") || "Kayıtlı varlık"}</div>
-          </div>
+          <button type="button" class="li-body asset-open-target" aria-label="${escapeHtml(a.name)} kaydını açıp düzenle" onclick="openAssetDetails(${Number(a.id)}, '${a.category}', ${a.pending ? "true" : "false"})">
+            <span class="li-name">${escapeHtml(a.name)} <small style="color:var(--muted); font-weight:500;">(${escapeHtml(a.symbol)})</small></span>
+            <span class="li-desc">${subParts.join(" · ") || "Kayıtlı varlık"}</span>
+          </button>
           <div class="li-right">
             <div class="li-val">${fmtTry(av.valueTry)}</div>
             <div class="li-subval">${fmtUsd(av.valueUsd)}</div>
@@ -2765,6 +2770,15 @@
         priceEl.value = "1";
         document.getElementById("assetSymbol").value = curr;
       }
+    }
+
+    function openAssetDetails(id, category, pending = false) {
+      if (pending) return showSale(id);
+      openAssetModal(category, id);
+    }
+
+    function addAssetFromAll() {
+      openAssetModal(document.getElementById("allAssetCategory").value);
     }
 
     function openAssetModal(category, editId = null) {
