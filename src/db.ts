@@ -50,6 +50,7 @@ export interface AssetItem {
   symbol: string;
   quantity: number;
   unitPrice: number;
+  manualPrice?: boolean;
   costPrice: number;
   costCurrency?: AssetCurrency;
   costMode?: "unit" | "total";
@@ -163,9 +164,10 @@ function mapAsset(row: Row): AssetItem {
   const quantity = Number(row.quantity ?? 0);
   const storedCost = Number(row.cost_price ?? 0);
   const oldCostWasPerUnit = row.cost_mode !== "total";
+  const category = row.is_goods ? "goods" : normalizeCategory(row.category);
   return {
     id: Number(row.id),
-    category: row.is_goods ? "goods" : normalizeCategory(row.category),
+    category,
     sale: row.sale as AssetItem["sale"],
     expenses: (row.expenses || []) as AssetItem["expenses"],
     institution: String(row.institution ?? ""),
@@ -173,6 +175,7 @@ function mapAsset(row: Row): AssetItem {
     symbol: String(row.symbol ?? "TRY"),
     quantity,
     unitPrice: Number(row.unit_price ?? 1),
+    manualPrice: Boolean(row.manual_price),
     costPrice: oldCostWasPerUnit ? storedCost * quantity : storedCost,
     costCurrency: normalizeCurrency(row.cost_currency ?? row.currency),
     costMode: "total",
@@ -292,7 +295,8 @@ export async function initSchema(): Promise<void> {
       ADD COLUMN IF NOT EXISTS is_goods BOOLEAN NOT NULL DEFAULT FALSE,
       ADD COLUMN IF NOT EXISTS sale JSONB,
       ADD COLUMN IF NOT EXISTS source_sale_id INTEGER,
-      ADD COLUMN IF NOT EXISTS expenses JSONB NOT NULL DEFAULT '[]'::jsonb
+      ADD COLUMN IF NOT EXISTS expenses JSONB NOT NULL DEFAULT '[]'::jsonb,
+      ADD COLUMN IF NOT EXISTS manual_price BOOLEAN NOT NULL DEFAULT FALSE
   `;
 }
 
@@ -486,7 +490,7 @@ export async function createAsset(input: Omit<AssetItem, "id">): Promise<AssetIt
   const currency = normalizeCurrency(input.currency);
   const rows = (await sql`
     INSERT INTO asset_items (
-      category, is_goods, institution, name, symbol, quantity, unit_price, cost_price, cost_currency, cost_mode, owner_name, currency, notes, updated_at
+      category, is_goods, institution, name, symbol, quantity, unit_price, manual_price, cost_price, cost_currency, cost_mode, owner_name, currency, notes, updated_at
     )
     VALUES (
       ${category},
@@ -496,6 +500,7 @@ export async function createAsset(input: Omit<AssetItem, "id">): Promise<AssetIt
       ${String(input.symbol ?? "TRY").trim().toUpperCase()},
       ${Number(input.quantity) || 0},
       ${Number(input.unitPrice) || 0},
+      ${Boolean(input.manualPrice)},
       ${Number(input.costPrice) || 0},
       ${normalizeCurrency(input.costCurrency ?? currency)},
       ${input.costMode === "total" ? "total" : "unit"},
@@ -526,6 +531,7 @@ export async function updateAssetById(
         symbol = ${String(input.symbol ?? "TRY").trim().toUpperCase()},
         quantity = ${Number(input.quantity) || 0},
         unit_price = ${Number(input.unitPrice) || 0},
+        manual_price = ${Boolean(input.manualPrice)},
         cost_price = ${Number(input.costPrice) || 0},
         cost_currency = ${normalizeCurrency(input.costCurrency ?? currency)},
         cost_mode = ${input.costMode === "total" ? "total" : "unit"},

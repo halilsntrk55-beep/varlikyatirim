@@ -963,6 +963,7 @@
     .goods-expense-history { margin:3px 10px 8px 50px; color:var(--muted); font-size:12px; }
     .goods-expense-history p { margin:4px 0; }
     .form-static-value { padding:10px; background:var(--card2); color:var(--text2); border:1px solid var(--border); border-radius:8px; }
+    #livePriceControl input { width:auto; margin:0 5px 0 0; }
     #expenseDialog { margin:auto; width:min(94vw,450px); border:1px solid var(--border); border-radius:16px; color:var(--text); background:var(--card); padding:22px; }
     #expenseDialog::backdrop { background:#12212c80; }
     #expenseDialog :is(label,p) { display:block; margin:12px 0 5px; font-size:14px; }
@@ -1523,6 +1524,7 @@
           <div class="modal-grp">
             <label for="assetUnitPrice">Birim Güncel Fiyatı (TL hesabında 1)</label>
             <input type="number" id="assetUnitPrice" step="any" required value="1" />
+            <label id="livePriceControl" class="auto-label" style="margin-top:6px"><input type="checkbox" id="useLivePrice" checked /> Canlı piyasa fiyatını kullan</label>
           </div>
           <div class="modal-grp">
             <label for="assetCostPrice">Alış maliyeti (isteğe bağlı)</label>
@@ -1646,6 +1648,7 @@
         ...asset,
         costPrice:asset.costMode === "unit" ? (Number(asset.costPrice) || 0) * (Number(asset.quantity) || 0) : Number(asset.costPrice) || 0,
         costMode:"total",
+        manualPrice:Boolean(asset.manualPrice),
       }));
       localSnapshot = JSON.stringify(assets);
       if (localSnapshot !== raw) localStorage.setItem(assetKey, localSnapshot);
@@ -1733,17 +1736,18 @@
     function getAssetValues(asset, v) {
       const qty = Number(asset.quantity) || 0;
       const isUsdt = String(asset.symbol || "").toUpperCase() === "USDT";
-      const quote = isUsdt ? null : coinQuote(asset);
-      const unitPrice = isUsdt ? 1 : quote?.price ?? (Number(asset.unitPrice) || 0);
+      const quote = isUsdt || asset.manualPrice ? null : coinQuote(asset);
+      const unitPrice = isUsdt ? 1 : quote ? quote.price * (asset.currency === "TRY" ? v.usdTryRate : 1) : Number(asset.unitPrice) || 0;
       const costPrice = isUsdt ? 1 : Number(asset.costPrice) || 0;
       const rawValue = qty * unitPrice;
 
       let valueTry = rawValue;
-      if (isUsdt || asset.currency === "USD") valueTry = rawValue * v.usdTryRate;
+      if (isUsdt) valueTry = qty * v.usdTryRate;
+      else if (asset.currency === "USD") valueTry = rawValue * v.usdTryRate;
       else if (asset.currency === "EUR") valueTry = rawValue * v.eurTryRate;
       else if (asset.currency === "GAU") valueTry = rawValue * v.gramAltinTry;
 
-      const valueUsd = isUsdt || asset.currency === "USD" ? rawValue : v.usdTryRate > 0 ? valueTry / v.usdTryRate : 0;
+      const valueUsd = isUsdt ? qty : asset.currency === "USD" ? rawValue : v.usdTryRate > 0 ? valueTry / v.usdTryRate : 0;
       const rates = { TRY:1, USD:v.usdTryRate, EUR:v.eurTryRate, GAU:v.gramAltinTry };
       const goodsExpenses = asset.category === "goods" ? goodsExpenseTotal(asset) : 0;
       const costTry = isUsdt ? qty * v.usdTryRate : costPrice * rates[asset.costCurrency || asset.currency] + goodsExpenses;
@@ -1989,10 +1993,11 @@
       if (a.institution) subParts.push(escapeHtml(a.institution));
       if (a.category === "crypto" || a.category === "gold" || a.category === "other") {
         const isUsdt = a.symbol?.toUpperCase() === "USDT";
-        const quote = isUsdt ? null : coinQuote(a);
-        subParts.push(`${fmtQty(a.quantity)} ${escapeHtml(a.symbol)} × ${isUsdt ? "1" : fmtQty(quote?.price ?? a.unitPrice)} ${isUsdt ? "USD" : escapeHtml(a.currency)}`);
-        if (a.category === "crypto" && a.currency === "USD") {
-          subParts.push(isUsdt ? "1 USDT = 1 USD" : quote ? "Kur " + quote.time : "Kayıtlı fiyat · canlı kur yok");
+        const quote = isUsdt || a.manualPrice ? null : coinQuote(a);
+        const displayedUnitPrice = quote ? quote.price * (a.currency === "TRY" ? getValues().usdTryRate : 1) : a.unitPrice;
+        subParts.push(`${fmtQty(a.quantity)} ${escapeHtml(a.symbol)} × ${isUsdt ? "1" : fmtQty(displayedUnitPrice)} ${isUsdt ? "USD" : escapeHtml(a.currency)}`);
+        if (a.category === "crypto") {
+          subParts.push(isUsdt ? "1 USDT = 1 USD" : a.manualPrice ? "Elle girilen fiyat (" + a.currency + ")" : quote ? "Kur " + quote.time : "Kayıtlı fiyat · canlı kur yok");
         }
       } else if (a.currency !== "TRY") {
         subParts.push(`${fmtQty(a.quantity)} ${escapeHtml(a.currency)}`);
@@ -2230,9 +2235,9 @@
     }
 
     function coinQuote(asset) {
-      if (asset.category !== "crypto" || asset.currency !== "USD") return null;
+      if (asset.category !== "crypto") return null;
       const price = coinRates?.cryptoUsd?.[asset.symbol.trim().toUpperCase()];
-      if (!(price > 0 && coinRates.usdTry > 0)) return null;
+      if (!(price > 0)) return null;
       return { price, usdTry: autoRates.checked ? coinRates.usdTry : getValues().usdTryRate, time: new Date(coinRates.updatedAt).toLocaleTimeString("tr-TR") };
     }
 
@@ -2258,35 +2263,38 @@
     });
 
     function previewCoin() {
-      previewPrice();
-      const goods = document.getElementById("assetCategory").value === "goods";
       const form = document.getElementById("assetForm").elements;
+      const goods = form.assetCategory.value === "goods";
+      const crypto = form.assetCategory.value === "crypto";
       const symbol = form.assetSymbol.value.trim().toUpperCase();
+      for (const option of form.assetCurrency.options) {
+        option.hidden = crypto && !["USD", "TRY"].includes(option.value);
+      }
+      if (crypto && !["USD", "TRY"].includes(form.assetCurrency.value)) form.assetCurrency.value = "USD";
+      previewPrice();
       if (goods) document.getElementById("costMode").value = "total";
       for (const id of ["assetCurrency","assetQuantity","assetSymbol","costMode","costCurrency"]) {
         document.getElementById(id).closest(".modal-grp").style.display = goods ? "none" : "";
       }
+      document.getElementById("livePriceControl").hidden = !crypto || symbol === "USDT";
       const unit = document.getElementById("assetUnitPrice");
-      const usdt = form.assetCategory.value === "crypto" && symbol === "USDT";
-      form.assetCurrency.disabled = usdt;
+      const usdt = crypto && symbol === "USDT";
       form.costCurrency.disabled = usdt;
       if (usdt) {
-        form.assetCurrency.value = "USD";
-        form.assetUnitPrice.value = "1";
+        form.assetUnitPrice.value = form.assetCurrency.value === "TRY" ? getValues().usdTryRate : "1";
         form.assetUnitPrice.readOnly = true;
         form.costMode.value = "total";
         form.costCurrency.value = "USD";
         form.assetCostPrice.value = formatCost(readQuantity() > 0 ? readQuantity() : 0);
         form.assetCostPrice.readOnly = true;
       } else {
-        form.assetUnitPrice.readOnly = false;
         form.assetCostPrice.readOnly = false;
       }
       if (goods) {
         document.getElementById("assetName").placeholder = "Örn. Motorum, otomobil";
         document.getElementById("assetInstitution").placeholder = "Marka veya model (isteğe bağlı)";
       }
-      document.querySelector('label[for="assetUnitPrice"]').textContent = goods ? "Bugünkü değeri (TL)" : "Birim güncel fiyatı";
+      document.querySelector('label[for="assetUnitPrice"]').textContent = goods ? "Bugünkü değeri (TL)" : crypto ? "Birim güncel fiyatı (" + form.assetCurrency.value + ")" : "Birim güncel fiyatı";
       const costCurrencyName = { TRY:"TL", USD:"USD", EUR:"EUR", GAU:"GAU" }[form.costCurrency.value] || form.costCurrency.value;
       document.querySelector('label[for="assetCostPrice"]').textContent = goods ? "Toplam alış maliyeti (TL)" : usdt ? "Toplam alış maliyeti (USD)" :
         "Toplam ödediğim tutar (" + costCurrencyName + ")";
@@ -2317,10 +2325,11 @@
       }, getValues());
       out.textContent = "Toplam maliyet " + preciseTry(av.costTry) +
         (av.valueTry > 0 ? " · Kâr / zarar " + pnlText(av.pnlTry, av.pnlPct) : "");
-      if (!usdt && form.costCurrency.value === "USD" && av.valueTry > 0 && av.costTry > av.valueTry * 5) {
+      if (!usdt && av.valueTry > 0 && av.costTry > av.valueTry * 5) {
         warning.hidden = false;
-        warning.textContent = "Dikkat: Toplam maliyet " + fmtUsd(cost) + " olarak USD hesabına giriliyor; güncel değer " + fmtUsd(av.rawValue) +
-          ". Tutarı TL olarak girdiyseniz para birimini Türk lirası (TL) seçin.";
+        const unit = { TRY:"TL", USD:"USD", EUR:"EUR", GAU:"GAU" }[form.costCurrency.value] || form.costCurrency.value;
+        warning.textContent = "Kontrol edin: Toplam maliyet " + fmtQty(cost) + " " + unit + " (" + preciseTry(av.costTry) +
+          "), güncel varlık değeri " + preciseTry(av.valueTry) + ". Girilen toplam tutar ve para biriminin doğru olduğundan emin olun.";
       }
     }
 
@@ -2329,24 +2338,36 @@
       const output = document.getElementById("coinPreview");
       const symbol = form.assetSymbol.value.trim().toUpperCase();
       const crypto = form.assetCategory.value === "crypto";
-      const enabled = crypto && form.assetCurrency.value === "USD";
-      const quote = coinQuote({ category: form.assetCategory.value, currency: form.assetCurrency.value, symbol });
+      const useLive = crypto && document.getElementById("useLivePrice").checked && symbol !== "USDT";
+      const quote = useLive ? coinQuote({ category:"crypto", currency:"USD", symbol }) : null;
       form.assetName.required = !crypto;
       form.assetName.placeholder = crypto ? (symbol === "BTC" ? "Bitcoin" : symbol) : "Varlık veya hesap adı";
       const price = form.assetUnitPrice;
-      if (price.readOnly && !quote) price.value = form.assetCategory.value === "bank" ? "1" : "";
-      price.readOnly = !!quote;
-      output.hidden = !enabled;
-      if (!enabled) return;
-      if (!quote) {
-        output.textContent = pendingRates ? "Kur alınıyor…" : "Canlı kur alınamadı. Birim fiyatı elle girebilirsiniz.";
+      price.readOnly = symbol === "USDT" && crypto;
+      output.hidden = !crypto;
+      if (!crypto) return;
+      if (symbol === "USDT") {
+        const fx = getValues().usdTryRate;
+        price.value = form.assetCurrency.value === "TRY" ? fx : "1";
+        const qty = readQuantity();
+        output.textContent = qty > 0 ? fmtQty(qty) + " USDT = " + fmtUsd(qty) + " · " + fmtTry(qty * fx) : "1 USDT = 1 USD · TL karşılığı otomatik hesaplanır";
         return;
       }
-      price.value = quote.price;
+      if (!useLive) {
+        output.textContent = "Elle girdiğiniz birim fiyat " + form.assetCurrency.value + " olarak kullanılır.";
+        return;
+      }
+      if (!quote) {
+        price.readOnly = false;
+        output.textContent = pendingRates ? "Canlı fiyat bekleniyor; isterseniz fiyatı elle girebilirsiniz." : "Canlı kur alınamadı. Fiyatı elle girebilirsiniz.";
+        return;
+      }
+      const shownPrice = form.assetCurrency.value === "TRY" ? quote.price * getValues().usdTryRate : quote.price;
+      price.value = shownPrice;
       const qty = readQuantity();
       output.textContent = qty > 0
-        ? fmtQty(qty) + " " + symbol + " ≈ " + fmtUsd(qty * quote.price) + " · " + fmtQty(Number((qty * quote.price * quote.usdTry).toFixed(2))) + " TL"
-        : "1 " + symbol + " ≈ " + fmtUsd(quote.price) + " · " + quote.time;
+        ? fmtQty(qty) + " " + symbol + " ≈ " + fmtUsd(qty * quote.price) + " · " + fmtTry(qty * quote.price * getValues().usdTryRate) + " · " + quote.time
+        : "1 " + symbol + " ≈ " + fmtUsd(quote.price) + " · " + fmtTry(quote.price * getValues().usdTryRate) + " · " + quote.time;
     }
 
     function updateMarket() {
@@ -2401,10 +2422,13 @@
     document.getElementById("assetForm").addEventListener("input", event => {
       if (event.target.id === "assetCategory") return;
       if (event.target.id === "assetSymbol" && document.getElementById("assetCategory").value === "crypto") document.getElementById("assetUnitPrice").value = "";
+      if (event.target.id === "assetUnitPrice" && document.getElementById("assetCategory").value === "crypto" && !event.target.readOnly && document.getElementById("useLivePrice").checked) {
+        document.getElementById("useLivePrice").checked = false;
+      }
       previewCoin();
     });
     document.getElementById("assetForm").addEventListener("change", event => {
-      if (["costMode", "costCurrency", "assetCurrency", "assetSymbol"].includes(event.target.id)) previewCoin();
+      if (["costMode", "costCurrency", "assetCurrency", "assetSymbol", "useLivePrice"].includes(event.target.id)) previewCoin();
     });
 
     async function syncLiveRates(notifyUser) {
@@ -2420,8 +2444,8 @@
         const updates = [];
         assets.forEach((a) => {
           const sym = (a.symbol || "").toUpperCase();
-          if (a.category === "crypto" && a.currency === "USD" && rates.cryptoUsd?.[sym] > 0) {
-            a.unitPrice = rates.cryptoUsd[sym];
+          if (a.category === "crypto" && !a.manualPrice && sym !== "USDT" && rates.cryptoUsd?.[sym] > 0) {
+            a.unitPrice = rates.cryptoUsd[sym] * (a.currency === "TRY" ? getValues().usdTryRate : 1);
             updates.push({ id: a.id, unitPrice: a.unitPrice });
           } else if (a.category === "gold" && a.currency === "TRY") {
             let newPrice = 0;
@@ -2714,6 +2738,7 @@
           symEl.value = "BTC";
           currEl.value = "USD";
           priceEl.value = "0";
+          document.getElementById("useLivePrice").checked = true;
         }
       } else if (cat === "gold") {
         instEl.placeholder = "örn: Fiziksel, Ziraat Altın, Kuyumcu";
@@ -2754,6 +2779,7 @@
       document.getElementById("assetEditId").value = existing ? String(existing.id) : "";
       document.getElementById("assetModalTitle").textContent = existing ? "✎ Varlığı Düzenle" : "➕ Yeni Varlık Ekle";
       document.getElementById("assetCategory").value = existing ? existing.category : (category || "bank");
+      document.getElementById("useLivePrice").checked = !existing?.manualPrice;
 
       if (existing) {
         document.getElementById("assetInstitution").value = existing.institution;
@@ -2797,6 +2823,7 @@
         quantity: readQuantity(),
         currency: document.getElementById("assetCurrency").value,
         unitPrice: parseFloat(document.getElementById("assetUnitPrice").value) || 0,
+        manualPrice: document.getElementById("assetCategory").value === "crypto" && document.getElementById("assetSymbol").value.trim().toUpperCase() !== "USDT" && !document.getElementById("useLivePrice").checked,
         costPrice: readCost(),
         costCurrency: document.getElementById("costCurrency").value,
         costMode: document.getElementById("costMode").value,
@@ -2808,11 +2835,10 @@
         if (!(payload.unitPrice > 0 && Number.isFinite(payload.unitPrice))) return showToast("Malın güncel TL değerini girin.");
       }
       if (payload.category === "crypto" && payload.symbol === "USDT") {
-        payload.currency = "USD";
-        payload.unitPrice = 1;
         payload.costCurrency = "USD";
         payload.costMode = "total";
         payload.costPrice = payload.quantity;
+        payload.manualPrice = false;
       }
       payload.costMode = "total";
       if (!Number.isFinite(payload.costPrice)) return showToast("Maliyeti 2.379.158,50 biçiminde girin.");
