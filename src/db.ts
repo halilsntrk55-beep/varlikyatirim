@@ -54,6 +54,7 @@ export interface AssetItem {
   costCurrency?: AssetCurrency;
   costMode?: "unit" | "total";
   owner?: string;
+  expenses?: { date: string; cents: number; note: string }[];
   sale?: { cents: number; date: string; cost: number; remaining: number; transfers: unknown[];
     corrections?: { previous: number; cents: number; at: string }[] };
   currency: AssetCurrency;
@@ -163,6 +164,7 @@ function mapAsset(row: Row): AssetItem {
     id: Number(row.id),
     category: row.is_goods ? "goods" : normalizeCategory(row.category),
     sale: row.sale as AssetItem["sale"],
+    expenses: (row.expenses || []) as AssetItem["expenses"],
     institution: String(row.institution ?? ""),
     name: String(row.name ?? ""),
     symbol: String(row.symbol ?? "TRY"),
@@ -286,7 +288,8 @@ export async function initSchema(): Promise<void> {
       ADD COLUMN IF NOT EXISTS owner_name TEXT NOT NULL DEFAULT '',
       ADD COLUMN IF NOT EXISTS is_goods BOOLEAN NOT NULL DEFAULT FALSE,
       ADD COLUMN IF NOT EXISTS sale JSONB,
-      ADD COLUMN IF NOT EXISTS source_sale_id INTEGER
+      ADD COLUMN IF NOT EXISTS source_sale_id INTEGER,
+      ADD COLUMN IF NOT EXISTS expenses JSONB NOT NULL DEFAULT '[]'::jsonb
   `;
 }
 
@@ -553,7 +556,9 @@ export async function recordSale(id: number, input: SaleAction) {
     const rows = await sql`
       UPDATE asset_items SET sale = jsonb_build_object(
         'cents', ${cents}::bigint, 'remaining', ${cents}::bigint, 'date', ${date}::text,
-        'cost', cost_price * (CASE WHEN cost_mode = 'total' THEN 1 ELSE quantity END),
+        'cost', cost_price * (CASE WHEN cost_mode = 'total' THEN 1 ELSE quantity END) +
+          COALESCE((SELECT SUM((expense->>'cents')::numeric) / 100.0
+            FROM jsonb_array_elements(COALESCE(expenses, '[]'::jsonb)) expense), 0),
         'transfers', '[]'::jsonb), updated_at = NOW()
       WHERE id = ${id} AND is_goods AND sale IS NULL AND currency = 'TRY'
         AND COALESCE(cost_currency, currency) = 'TRY'
@@ -600,6 +605,22 @@ export async function recordSale(id: number, input: SaleAction) {
     SELECT changed.*, (SELECT to_jsonb(credit) FROM credit) AS credited FROM changed
   ` as Row[];
   return rows.length ? { asset: mapAsset(rows[0]), credit: rows[0].credited ? mapAsset(rows[0].credited as Row) : null } : null;
+}
+
+export async function addGoodsExpense(id: number, expense: { date: string; cents: number; note: string }): Promise<AssetItem | null> {
+  await ensureSchema();
+  const sql = getSql();
+  if (!Number.isSafeInteger(expense.cents) || expense.cents <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(expense.date)
+    || !Number.isFinite(Date.parse(expense.date)) || new Date(expense.date).toISOString().slice(0, 10) !== expense.date
+    || expense.note.length > 200) return null;
+  const entry = JSON.stringify(expense);
+  const rows = await sql`
+    UPDATE asset_items SET expenses = COALESCE(expenses, '[]'::jsonb) || ${entry}::jsonb,
+      updated_at = NOW()
+    WHERE id = ${id} AND is_goods AND sale IS NULL
+    RETURNING *
+  ` as Row[];
+  return rows.length ? mapAsset(rows[0]) : null;
 }
 
 export async function deleteAssetById(id: number): Promise<boolean> {

@@ -5,6 +5,7 @@ import path from "node:path";
 import { analyzePortfolioWithGemini, AnalyzeRequest, isAiConfigured } from "./ai.js";
 import {
   AssetItem,
+  addGoodsExpense,
   recordSale,
   SaleAction,
   bulkUpdateAssetPrices,
@@ -188,6 +189,21 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       const body = await readJsonBody<{ updates?: Array<{ id: number; unitPrice: number }> }>(req);
       await bulkUpdateAssetPrices(Array.isArray(body.updates) ? body.updates : []);
       sendJson(res, 200, { ok: true }, label);
+      return;
+    }
+
+    const expenseAssetMatch = pathname.match(/^\/api\/assets\/(\d+)\/expenses$/);
+    if (method === "POST" && expenseAssetMatch) {
+      if (!requireDatabase(res, label)) return;
+      const body = await readJsonBody<{ date: string; cents: number; note?: string }>(req);
+      const asset = await addGoodsExpense(Number(expenseAssetMatch[1]), {
+        date: String(body.date || ""), cents: Number(body.cents), note: String(body.note || "").trim(),
+      });
+      if (!asset) {
+        sendJson(res, 400, { error: "Masraf tutarını ve tarihini kontrol edin; yalnızca satılmamış araçlara masraf eklenebilir." }, label);
+        return;
+      }
+      sendJson(res, 201, { asset }, label);
       return;
     }
 

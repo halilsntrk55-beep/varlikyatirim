@@ -956,6 +956,17 @@
     .owner-detail-row { display:grid; grid-template-columns:minmax(0,1fr) repeat(3,minmax(110px,auto)); gap:12px; align-items:center; border:1px solid var(--border); border-radius:9px; padding:10px 12px; }
     .owner-detail-row small { display:block; color:var(--muted); }
     @media (max-width:640px) { .owner-detail-row { grid-template-columns:1fr 1fr; } }
+    .stat-card-link { appearance:none; width:100%; text-align:left; font:inherit; cursor:pointer; transition:border-color .15s,box-shadow .15s,transform .15s; }
+    .stat-card-link:hover { border-color:var(--accent); box-shadow:var(--shadow); transform:translateY(-1px); }
+    .goods-expense-menu { display:flex; align-items:center; gap:8px; padding:5px 10px 0 50px; color:var(--muted); font-size:12px; }
+    .goods-expense-menu .btn { font-size:12px; padding:5px 9px; }
+    .goods-expense-history { margin:3px 10px 8px 50px; color:var(--muted); font-size:12px; }
+    .goods-expense-history p { margin:4px 0; }
+    #expenseDialog { margin:auto; width:min(94vw,450px); border:1px solid var(--border); border-radius:16px; color:var(--text); background:var(--card); padding:22px; }
+    #expenseDialog::backdrop { background:#12212c80; }
+    #expenseDialog :is(label,p) { display:block; margin:12px 0 5px; font-size:14px; }
+    #expenseDialog input { width:100%; padding:10px; background:var(--card2); color:var(--text); border:1px solid var(--border); border-radius:8px; }
+    #expenseError { color:var(--danger); }
     .sale-item .btn-danger { border-color:var(--danger); color:var(--danger); }
     .card .owner-group + .owner-group { margin-top:20px; }
     #saleDialog { margin:auto; width:min(94vw,450px); max-height:90dvh; border:1px solid var(--border); border-radius:16px; color:var(--text); background:var(--card); padding:22px; }
@@ -994,6 +1005,7 @@
   <!-- NAVIGATION (6 MENUS) -->
   <nav class="bottom-nav" aria-label="Varlık menüleri">
     <button class="bnav-btn active" id="tab-btn-overview" onclick="switchTab('overview')"><span class="ni">📊</span><span>Genel Özet</span></button>
+    <button class="bnav-btn" id="tab-btn-assets" onclick="switchTab('assets')"><span class="ni">📋</span><span>Tüm Varlıklar</span></button>
     <button class="bnav-btn" id="tab-btn-banks" onclick="switchTab('banks')"><span class="ni">🏦</span><span>Bankalar</span></button>
     <button class="bnav-btn" id="tab-btn-crypto" onclick="switchTab('crypto')"><span class="ni">🪙</span><span>Kripto</span></button>
     <button class="bnav-btn" id="tab-btn-gold" onclick="switchTab('gold')"><span class="ni">🥇</span><span>Altın &amp; Borsa</span></button>
@@ -1024,26 +1036,26 @@
       <!-- SEKME 1: GENEL ÖZET -->
       <section id="section-overview" class="view active">
         <div class="grid-3">
-          <div class="stat-card expected">
+          <button type="button" class="stat-card expected stat-card-link" onclick="switchTab('assets')" aria-label="Tüm varlıkların ayrıntılarını aç">
             <div class="stat-label">Genel toplam · Tüm hesaplar</div>
             <div class="stat-main" id="ov-total-try">0 TL</div>
             <div class="stat-sub" id="ov-total-usd">$0,00</div>
             <div class="stat-badge" id="ov-total-count">0 varlık kalemi</div>
-          </div>
+          </button>
 
-          <div class="stat-card">
+          <button type="button" class="stat-card stat-card-link" onclick="switchTab('banks')" aria-label="Banka ve nakit ayrıntılarını aç">
             <div class="stat-label">Banka ve nakit</div>
             <div class="stat-main" id="ov-bank-try">0 TL</div>
             <div class="stat-sub" id="ov-bank-usd">$0,00</div>
             <div class="stat-badge" id="ov-bank-pct">%0 pay</div>
-          </div>
+          </button>
 
-          <div class="stat-card profit">
+          <button type="button" class="stat-card profit stat-card-link" onclick="switchTab('assets')" aria-label="Yatırım ayrıntılarını aç">
             <div class="stat-label">Yatırımlar</div>
             <div class="stat-main" id="ov-invest-try">0 TL</div>
             <div class="stat-sub" id="ov-invest-usd">$0,00</div>
             <div class="stat-badge" id="ov-invest-pct">%0 pay</div>
-          </div>
+          </button>
         </div>
 
         <div id="ownerOverview"></div>
@@ -1103,6 +1115,15 @@
               <button type="button" class="btn btn-primary" onclick="saveMonthlyRecord()">💾 Dönemi Kaydet</button>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section id="section-assets" class="view">
+        <div class="card">
+          <div class="card-title"><span class="card-title-left"><span class="category-icon" aria-hidden="true">📋</span><b>Tüm Varlıklar · Ayrıntılı Liste</b></span>
+            <strong id="all-assets-total">—</strong></div>
+          <p class="text-secondary">Hesaplar, yatırımlar, araçlar ve diğer varlıklar sahiplerine göre listelenir. Her satırdan kayıt ayrıntılarına ulaşabilirsiniz.</p>
+          <div id="allAssetsList"></div>
         </div>
       </section>
 
@@ -1395,6 +1416,21 @@
       <button type="submit" class="btn btn-primary" id="saleSubmit">Satışı kaydet</button></div>
     </form>
   </dialog>
+  <dialog id="expenseDialog" aria-labelledby="expenseTitle">
+    <form id="expenseForm">
+      <div class="modal-ttl"><span id="expenseTitle">Araç masrafı ekle</span><button type="button" class="modal-close" onclick="this.closest('dialog').close()" aria-label="Kapat">×</button></div>
+      <p id="expenseVehicle"></p>
+      <label for="expenseAmount">Masraf tutarı (TL)</label>
+      <input id="expenseAmount" inputmode="decimal" placeholder="Örn. 2.500,00" required>
+      <label for="expenseDate">Tarih</label>
+      <input id="expenseDate" type="date" required>
+      <label for="expenseNote">Masraf açıklaması (isteğe bağlı)</label>
+      <input id="expenseNote" maxlength="200" placeholder="Örn. bakım, lastik, sigorta">
+      <p id="expenseError" role="alert"></p>
+      <div class="btn-row"><button type="button" class="btn btn-outline" onclick="this.closest('dialog').close()">Vazgeç</button>
+        <button type="submit" class="btn btn-primary" id="expenseSubmit">Masrafı kaydet</button></div>
+    </form>
+  </dialog>
   <div class="modal-ov" id="assetModal" onclick="if(event.target===this) closeAssetModal()">
     <div class="modal-bx">
       <div class="modal-ttl">
@@ -1628,12 +1664,12 @@
     });
 
     function switchTab(tab) {
-      ["overview", "banks", "crypto", "gold", "goods", "records", "ai"].forEach((id) => {
+      ["overview", "assets", "banks", "crypto", "gold", "goods", "records", "ai"].forEach((id) => {
         document.getElementById(`section-${id}`).classList.toggle("active", id === tab);
         document.getElementById(`tab-btn-${id}`).classList.toggle("active", id === tab);
       });
       document.getElementById("screenTitle").textContent = {
-        overview: "Portföyüm", banks: "Bankalar", crypto: "Kripto", gold: "Altın ve borsa", goods: "Mallarım", records: "Dönem kayıtları", ai: "Portföy analizi"
+        overview: "Portföyüm", assets: "Tüm Varlıklar", banks: "Bankalar", crypto: "Kripto", gold: "Altın ve borsa", goods: "Mallarım", records: "Dönem kayıtları", ai: "Portföy analizi"
       }[tab];
       if (tab === "crypto") renderTiers();
       if (tab === "records") renderRecords();
@@ -1701,7 +1737,8 @@
 
       const valueUsd = isUsdt || asset.currency === "USD" ? rawValue : v.usdTryRate > 0 ? valueTry / v.usdTryRate : 0;
       const rates = { TRY:1, USD:v.usdTryRate, EUR:v.eurTryRate, GAU:v.gramAltinTry };
-      const costTry = isUsdt ? qty * v.usdTryRate : costPrice * (asset.costMode === "total" ? 1 : qty) * rates[asset.costCurrency || asset.currency];
+      const goodsExpenses = asset.category === "goods" ? goodsExpenseTotal(asset) : 0;
+      const costTry = isUsdt ? qty * v.usdTryRate : costPrice * (asset.costMode === "total" ? 1 : qty) * rates[asset.costCurrency || asset.currency] + goodsExpenses;
       const hasCost = qty > 0 && costTry > 0;
       const pnlTry = hasCost ? valueTry - costTry : 0;
       const pnlPct = hasCost ? pnlTry / costTry * 100 : 0;
@@ -1875,6 +1912,10 @@
         : "Kâr ve zararı görmek için varlıklarınıza alış maliyeti ekleyin.";
       const overview = document.getElementById("ownerOverview");
       overview.innerHTML = ownerSections(activeAssets(), v);
+      document.getElementById("all-assets-total").textContent = fmtTry(t.totalTry);
+      document.getElementById("allAssetsList").innerHTML = ownerSections(activeAssets(), v,
+        rows => '<div class="link-grid">' + rows.map(a => renderAssetRowHtml(a, v)).join("") + '</div>') ||
+        '<p>Henüz varlık eklenmedi.</p>';
       if (activeAssets().length && v.includeSolCalcInTotal) {
         const note = document.createElement("small");
         note.textContent = "SOL hesaplayıcı (" + preciseTry(t.solTry) + ") yalnızca genel toplama eklenir.";
@@ -1949,6 +1990,8 @@
         subParts.push(`${fmtQty(a.quantity)} ${escapeHtml(a.currency)}`);
       }
       if (a.notes) subParts.push(escapeHtml(a.notes));
+      const expenseTotal = a.category === "goods" ? goodsExpenseTotal(a) : 0;
+      if (a.category === "goods" && expenseTotal > 0) subParts.push("Ek masraf toplamı " + preciseTry(expenseTotal));
 
       let pnlBadge = "";
       if (av.hasCost) {
@@ -1956,7 +1999,7 @@
           '">' + pnlText(av.pnlTry, av.pnlPct) + '</span>';
       }
 
-      return `
+      const rowHtml = `
         <div class="asset-row">
           <span class="li-icon" aria-hidden="true">${icon}</span>
           <div class="li-body">
@@ -1976,6 +2019,9 @@
           </div>
         </div>
       `;
+      if (a.category !== "goods" || a.pending) return rowHtml;
+      return '<div class="goods-entry">' + rowHtml + '<div class="goods-expense-menu"><button type="button" class="btn btn-outline" onclick="openExpenseDialog(' + a.id + ')">＋ Masraf ekle</button>' +
+        (expenseTotal > 0 ? '<span>Toplam masraf: ' + preciseTry(expenseTotal) + '</span>' : '<span>Araç masraflarını kaydedin</span>') + '</div>' + expenseHistoryHtml(a) + '</div>';
     }
 
     function renderBanksSection(v, t) {
@@ -2392,9 +2438,15 @@
     const saleEl = id => document.getElementById(id);
     const saleKinds = {bank:"Banka / nakit", crypto:"Kripto", gold:"Altın", expense:"Harcama"};
     const saleMoney = cents => preciseTry(cents / 100);
+    const goodsExpenseTotal = asset => (asset.expenses || []).reduce((sum, expense) => sum + Number(expense.cents || 0) / 100, 0);
     const saleDay = date => date.split("-").reverse().join(".");
+    const expenseHistoryHtml = asset => (asset.expenses || []).length
+      ? '<details class="goods-expense-history"><summary>Masraf geçmişi (' + asset.expenses.length + ')</summary>' +
+        asset.expenses.map(expense => '<p>' + saleDay(expense.date) + ' · ' + (expense.note ? escapeHtml(expense.note) + ' · ' : '') + preciseTry(Number(expense.cents) / 100) + '</p>').join("") + '</details>'
+      : '';
     let currentSale = null;
     let correctingSale = false;
+    let currentExpenseAssetId = null;
 
     function renderGoods(v, t) {
       const goods = assets.filter(a => a.category === "goods");
@@ -2410,6 +2462,7 @@
         const profit = s.cost > 0 ? "Alış " + preciseTry(s.cost) + " · Satış kârı / zararı " + preciseTry(diff) : "Alış maliyeti girilmedi";
         return '<article class="sale-item"><b>' + escapeHtml(a.name) + ' · ' + saleMoney(s.cents) +
           '</b><p>' + escapeHtml(ownerOf(a)) + ' · ' + saleDay(s.date) + '</p><small>' + profit + '</small>' +
+          expenseHistoryHtml(a) +
           (s.corrections?.length ? '<details><summary>Düzeltme geçmişi</summary>' +
             s.corrections.map(c => '<p>' + new Date(c.at).toLocaleString("tr-TR") + ' · ' +
               saleMoney(c.previous) + ' → ' + saleMoney(c.cents) + '</p>').join("") + '</details>' : '') +
@@ -2509,7 +2562,7 @@
             ...s, cents, remaining:cents - (s.cents - s.remaining),
             corrections:[...(s.corrections || []), { previous:s.cents, cents, at:new Date().toISOString() }]
           } : s ? { ...s, remaining:s.remaining-cents, transfers:[...s.transfers,{date,cents,category,destination}] } :
-            { date, cents, remaining:cents, cost:a.costPrice || 0, transfers:[] };
+            { date, cents, remaining:cents, cost:(a.costPrice || 0) + goodsExpenseTotal(a), transfers:[] };
           result = { asset:{...a,sale} };
           if (!editing && s && category !== "expense") result.credit = {
             id:Date.now(), category, owner:ownerOf(a), name:"TL bakiyesi", institution:destination,
@@ -2526,6 +2579,61 @@
         showToast(editing ? "Satış tutarı düzeltildi." : s ? "Hareket kaydedildi." : "Satış kaydedildi.");
       } catch(err) { error.textContent = err.message; }
       finally { button.disabled = false; }
+    };
+
+    function openExpenseDialog(id) {
+      const asset = assets.find(item => item.id === id && item.category === "goods" && !item.sale);
+      if (!asset) return showToast("Masraf yalnızca satılmamış araçlara eklenebilir.");
+      currentExpenseAssetId = id;
+      const now = new Date();
+      const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      saleEl("expenseVehicle").textContent = asset.name + " · Mevcut maliyet " + preciseTry(Number(asset.costPrice || 0) + goodsExpenseTotal(asset));
+      saleEl("expenseAmount").value = "";
+      saleEl("expenseDate").value = today;
+      saleEl("expenseDate").max = today;
+      saleEl("expenseNote").value = "";
+      saleEl("expenseError").textContent = "";
+      saleEl("expenseDialog").showModal();
+      saleEl("expenseAmount").focus();
+    }
+
+    saleEl("expenseForm").onsubmit = async event => {
+      event.preventDefault();
+      const amount = readCost("expenseAmount");
+      const cents = Math.round(amount * 100);
+      const date = saleEl("expenseDate").value;
+      const note = saleEl("expenseNote").value.trim();
+      const error = saleEl("expenseError");
+      if (!Number.isSafeInteger(cents) || cents <= 0 || Math.abs(cents - amount * 100) > 0.00001)
+        return error.textContent = "Pozitif bir masraf tutarı girin. Kuruş için virgül kullanın.";
+      if (!date) return error.textContent = "Masraf tarihini seçin.";
+      const item = assets.find(asset => asset.id === currentExpenseAssetId && asset.category === "goods" && !asset.sale);
+      if (!item) return error.textContent = "Araç kaydı bulunamadı veya satışa geçmiş.";
+      const button = saleEl("expenseSubmit");
+      if (button.disabled) return;
+      button.disabled = true;
+      try {
+        let updated;
+        const entry = { date, cents, note };
+        if (useApi) {
+          const result = await apiRequest("/api/assets/" + item.id + "/expenses", {
+            method:"POST", body:JSON.stringify(entry),
+          });
+          updated = result.asset;
+        } else {
+          updated = { ...item, expenses:[...(item.expenses || []), entry] };
+          const next = assets.map(asset => asset.id === item.id ? updated : asset);
+          if (!saveLocalAssets(next)) throw Error("Masraf kaydedilemedi. Tekrar deneyin.");
+        }
+        assets = assets.map(asset => asset.id === item.id ? updated : asset);
+        recalc(false);
+        saleEl("expenseDialog").close();
+        showToast("Araç masrafı kaydedildi; maliyet ve kâr/zarar güncellendi.");
+      } catch (err) {
+        error.textContent = err.message;
+      } finally {
+        button.disabled = false;
+      }
     };
 
     async function deleteSale(id) {
@@ -3016,6 +3124,9 @@
           </tbody>
         </table>
       `;
+      if (a.category !== "goods" || a.pending) return rowHtml;
+      return '<div class="goods-entry">' + rowHtml + '<div class="goods-expense-menu"><button type="button" class="btn btn-outline" onclick="openExpenseDialog(' + a.id + ')">＋ Masraf ekle</button>' +
+        (expenseTotal > 0 ? '<span>Toplam masraf: ' + preciseTry(expenseTotal) + '</span>' : '<span>Araç masraflarını kaydedin</span>') + '</div>' + expenseHistoryHtml(a) + '</div>';
     }
 
     function exportCsv() {
