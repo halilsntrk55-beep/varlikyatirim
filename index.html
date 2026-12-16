@@ -949,6 +949,14 @@
     .owner-head small { display:block; font-size:12px; color:var(--text2); }
     .owner-value { text-align:right; margin-left:auto; font-variant-numeric:tabular-nums; }
     .owner-pnl { width:100%; }
+    .owner-overview-card { width:100%; color:var(--text); text-align:left; cursor:pointer; font:inherit; }
+    .owner-overview-card:hover { border-color:var(--accent); box-shadow:var(--shadow); }
+    #ownerDetail { margin:0 0 14px; }
+    .owner-detail-list { display:grid; gap:8px; }
+    .owner-detail-row { display:grid; grid-template-columns:minmax(0,1fr) repeat(3,minmax(110px,auto)); gap:12px; align-items:center; border:1px solid var(--border); border-radius:9px; padding:10px 12px; }
+    .owner-detail-row small { display:block; color:var(--muted); }
+    @media (max-width:640px) { .owner-detail-row { grid-template-columns:1fr 1fr; } }
+    .sale-item .btn-danger { border-color:var(--danger); color:var(--danger); }
     .card .owner-group + .owner-group { margin-top:20px; }
     #saleDialog { margin:auto; width:min(94vw,450px); max-height:90dvh; border:1px solid var(--border); border-radius:16px; color:var(--text); background:var(--card); padding:22px; }
     #saleDialog::backdrop { background:#12212c80; }
@@ -1039,6 +1047,7 @@
         </div>
 
         <div id="ownerOverview"></div>
+        <section id="ownerDetail" class="card" hidden aria-live="polite"></section>
         <section class="card pnl-summary" aria-label="Toplam kâr ve zarar">
           <div>Toplam kâr / zarar<strong id="pnlTotal">—</strong></div>
           <div>Alış maliyeti<strong id="costTotal">—</strong></div>
@@ -1679,19 +1688,20 @@
 
     function getAssetValues(asset, v) {
       const qty = Number(asset.quantity) || 0;
-      const quote = coinQuote(asset);
-      const unitPrice = quote?.price ?? (Number(asset.unitPrice) || 0);
-      const costPrice = Number(asset.costPrice) || 0;
+      const isUsdt = String(asset.symbol || "").toUpperCase() === "USDT";
+      const quote = isUsdt ? null : coinQuote(asset);
+      const unitPrice = isUsdt ? 1 : quote?.price ?? (Number(asset.unitPrice) || 0);
+      const costPrice = isUsdt ? 1 : Number(asset.costPrice) || 0;
       const rawValue = qty * unitPrice;
 
       let valueTry = rawValue;
-      if (asset.currency === "USD") valueTry = rawValue * v.usdTryRate;
+      if (isUsdt || asset.currency === "USD") valueTry = rawValue * v.usdTryRate;
       else if (asset.currency === "EUR") valueTry = rawValue * v.eurTryRate;
       else if (asset.currency === "GAU") valueTry = rawValue * v.gramAltinTry;
 
-      const valueUsd = asset.currency === "USD" ? rawValue : v.usdTryRate > 0 ? valueTry / v.usdTryRate : 0;
+      const valueUsd = isUsdt || asset.currency === "USD" ? rawValue : v.usdTryRate > 0 ? valueTry / v.usdTryRate : 0;
       const rates = { TRY:1, USD:v.usdTryRate, EUR:v.eurTryRate, GAU:v.gramAltinTry };
-      const costTry = costPrice * (asset.costMode === "total" ? 1 : qty) * rates[asset.costCurrency || asset.currency];
+      const costTry = isUsdt ? qty * v.usdTryRate : costPrice * (asset.costMode === "total" ? 1 : qty) * rates[asset.costCurrency || asset.currency];
       const hasCost = qty > 0 && costTry > 0;
       const pnlTry = hasCost ? valueTry - costTry : 0;
       const pnlPct = hasCost ? pnlTry / costTry * 100 : 0;
@@ -1723,11 +1733,17 @@
           ? '<span style="color:var(--' + (pnl < 0 ? "danger" : "green") + ')">Kâr / zarar ' +
             pnlText(pnl, pnl / t.costTotal * 100) + ' · ' + t.costCount + ' varlık</span>'
           : 'Maliyet girilmedi';
-        return '<section class="owner-group"><div class="owner-head"><div><b>' +
+        const overviewCard = !renderRows;
+        const headingTag = overviewCard ? "button" : "div";
+        const cardAttrs = overviewCard
+          ? ' type="button" class="owner-head owner-overview-card" data-owner="' + escapeHtml(group.name) + '" aria-label="' +
+            escapeHtml(group.name === "Ben" ? "Benim hesabım" : group.name) + ' hesabının detayını aç"'
+          : ' class="owner-head"';
+        return '<section class="owner-group"><' + headingTag + cardAttrs + '><div><b>' +
           escapeHtml(group.name === "Ben" ? "Benim hesabım" : group.name) +
           '</b><small>' + group.items.length + ' varlık</small></div><div class="owner-value"><b>' +
           preciseTry(t.totalTry) + '</b><small>' + fmtUsd(t.totalUsd) + '</small></div>' +
-          '<small class="owner-pnl">' + status + '</small></div>' +
+          '<small class="owner-pnl">' + status + '</small></' + headingTag + '>' +
           (renderRows ? renderRows(group.items) : '') + '</section>';
       }).join("");
     }
@@ -1736,6 +1752,36 @@
       return ownerSections(items, v, rows => '<div class="link-grid">' +
         rows.map(a => renderAssetRowHtml(a,v)).join("") + '</div>');
     }
+
+    function showOwnerDetail(owner) {
+      const panel = document.getElementById("ownerDetail");
+      const v = getValues();
+      const rows = activeAssets().filter(item => ownerOf(item) === owner)
+        .map(item => ({ item, values:getAssetValues(item,v) })).sort((a,b) => a.values.pnlTry - b.values.pnlTry);
+      panel.hidden = false;
+      panel.innerHTML = '<div class="card-title"><h2>' + escapeHtml(owner === "Ben" ? "Benim hesabım" : owner) +
+        ' · Varlık detayları</h2><button type="button" class="btn btn-outline" data-owner-detail-close>Kapat</button></div>' +
+        '<p class="text-secondary" style="margin-bottom:12px">Zarar, alış maliyeti ile güncel değer arasındaki farktır. En yüksek zarar üstte listelenir.</p>' +
+        '<div class="owner-detail-list">' + (rows.map(({item,values}) => {
+          const cost = values.hasCost ? preciseTry(values.costTry) : "Maliyet girilmedi";
+          const pnl = values.hasCost ? '<strong style="color:var(--' + (values.pnlTry < 0 ? "danger" : "green") + ')">' +
+            pnlText(values.pnlTry, values.pnlPct) + '</strong>' : '<strong>Maliyet yok</strong>';
+          return '<article class="owner-detail-row"><div><b>' + escapeHtml(item.name) + '</b><small>' +
+            escapeHtml([item.institution, item.symbol, Number(item.quantity).toLocaleString("tr-TR") + " adet"].filter(Boolean).join(" · ")) +
+            '</small></div><div><small>Alış maliyeti</small><b>' + cost + '</b><small>' +
+            (item.symbol?.toUpperCase() === "USDT" || item.costMode !== "total" ? "Birim ortalama" : "Toplam giriş") + '</small></div><div><small>Güncel değer</small><b>' +
+            preciseTry(values.valueTry) + '</b></div><div><small>Kâr / zarar</small>' + pnl + '</div></article>';
+        }).join("") || '<p>Bu hesapta varlık bulunamadı.</p>') + '</div>';
+      panel.scrollIntoView({ behavior:"smooth", block:"start" });
+    }
+
+    document.getElementById("ownerOverview").addEventListener("click", event => {
+      const card = event.target.closest("[data-owner]");
+      if (card) showOwnerDetail(card.dataset.owner);
+    });
+    document.getElementById("ownerDetail").addEventListener("click", event => {
+      if (event.target.closest("[data-owner-detail-close]")) document.getElementById("ownerDetail").hidden = true;
+    });
 
     function activeAssets() {
       return assets.flatMap(a => {
@@ -1893,10 +1939,11 @@
       const subParts = [];
       if (a.institution) subParts.push(escapeHtml(a.institution));
       if (a.category === "crypto" || a.category === "gold" || a.category === "other") {
-        const quote = coinQuote(a);
-        subParts.push(`${fmtQty(a.quantity)} ${escapeHtml(a.symbol)} × ${fmtQty(quote?.price ?? a.unitPrice)} ${escapeHtml(a.currency)}`);
+        const isUsdt = a.symbol?.toUpperCase() === "USDT";
+        const quote = isUsdt ? null : coinQuote(a);
+        subParts.push(`${fmtQty(a.quantity)} ${escapeHtml(a.symbol)} × ${isUsdt ? "1" : fmtQty(quote?.price ?? a.unitPrice)} ${escapeHtml(a.currency)}`);
         if (a.category === "crypto" && a.currency === "USD") {
-          subParts.push(quote ? "Kur " + quote.time : "Kayıtlı fiyat · canlı kur yok");
+          subParts.push(isUsdt ? "1 USDT = 1 USD" : quote ? "Kur " + quote.time : "Kayıtlı fiyat · canlı kur yok");
         }
       } else if (a.currency !== "TRY") {
         subParts.push(`${fmtQty(a.quantity)} ${escapeHtml(a.currency)}`);
@@ -2159,25 +2206,39 @@
     function previewCoin() {
       previewPrice();
       const goods = document.getElementById("assetCategory").value === "goods";
+      const form = document.getElementById("assetForm").elements;
+      const symbol = form.assetSymbol.value.trim().toUpperCase();
       if (goods) document.getElementById("costMode").value = "total";
       for (const id of ["assetCurrency","assetQuantity","assetSymbol","costMode","costCurrency"]) {
         document.getElementById(id).closest(".modal-grp").style.display = goods ? "none" : "";
       }
       const unit = document.getElementById("assetUnitPrice");
+      const usdt = form.assetCategory.value === "crypto" && symbol === "USDT";
+      form.assetCurrency.disabled = usdt;
+      form.costMode.disabled = usdt;
+      form.costCurrency.disabled = usdt;
+      if (usdt) {
+        form.assetCurrency.value = "USD";
+        form.assetUnitPrice.value = "1";
+        form.assetUnitPrice.readOnly = true;
+        form.costMode.value = "unit";
+        form.costCurrency.value = "USD";
+        if (!form.assetCostPrice.value) form.assetCostPrice.value = "1";
+      } else {
+        form.assetUnitPrice.readOnly = false;
+      }
       if (goods) {
         document.getElementById("assetName").placeholder = "Örn. Motorum, otomobil";
         document.getElementById("assetInstitution").placeholder = "Marka veya model (isteğe bağlı)";
       }
       document.querySelector('label[for="assetUnitPrice"]').textContent = goods ? "Bugünkü değeri (TL)" : "Birim güncel fiyatı";
-      document.querySelector('label[for="assetCostPrice"]').textContent = goods ? "Alış maliyeti (TL)" : "Alış maliyeti (isteğe bağlı)";
+      document.querySelector('label[for="assetCostPrice"]').textContent = goods ? "Alış maliyeti (TL)" : usdt ? "Ortalama birim alış maliyeti (USD)" : "Alış maliyeti (isteğe bağlı)";
       document.querySelector('label[for="assetInstitution"]').textContent = goods ? "Marka / Model" : "Banka / Kurum / Borsa";
       unit.type = goods ? "text" : "number";
       unit.inputMode = "decimal";
-      const form = document.getElementById("assetForm").elements;
       const out = document.getElementById("costPreview");
       const cost = readCost();
       const qty = readQuantity();
-      const symbol = form.assetSymbol.value.trim().toUpperCase();
       form.costMode.options[0].textContent = "1 " + symbol + " alış fiyatı";
       if (!Number.isFinite(cost)) {
         out.textContent = "Geçerli bir tutar girin. Örnek 2.379.158,50";
@@ -2356,7 +2417,8 @@
             escapeHtml(x.destination) + ' · ' + saleMoney(x.cents) + '</p>').join("") +
           '<p><b>Kalan ' + saleMoney(s.remaining) + '</b></p>' + (s.remaining ?
             '<button class="btn btn-primary" onclick="showSale(' + a.id + ')">Parayı dağıt</button>' : 'Dağıtım tamamlandı') +
-          ' <button class="btn btn-outline" onclick="showSale(' + a.id + ', true)">Tutarı düzenle</button></article>';
+          ' <button class="btn btn-outline" onclick="showSale(' + a.id + ', true)">Tutarı düzenle</button>' +
+          ' <button class="btn btn-danger" onclick="deleteSale(' + a.id + ')">Satışı sil</button></article>';
       }).join("") || "Satış yaptığınızda tutar ve para hareketleri burada kalır.";
     }
 
@@ -2401,7 +2463,7 @@
         saleEl("saleHint").textContent = "Önceki tutar " + saleMoney(s.cents) + " · Dağıtılan " +
           saleMoney(s.cents - s.remaining) + ". Satış tarihi ve aktarımlar korunur.";
       } else if (allocating) destinationChoices();
-      else saleEl("saleHint").textContent = "Satış kaydı silinemez. Sonraki adımda parayı dağıtabilirsiniz.";
+      else saleEl("saleHint").textContent = "Satış kaydını daha sonra satış geçmişinden silebilirsiniz.";
       if (!saleEl("saleDialog").open) saleEl("saleDialog").showModal();
       saleEl(allocating ? "destKind" : "saleAmount").focus();
       if (correctingSale) saleEl("saleAmount").select();
@@ -2432,7 +2494,7 @@
       }
       const action = { action:editing ? "correct" : s ? "allocate" : "sell", previous:s?.cents,
         version:s?.transfers.length || 0, cents, date, category, destination };
-      if (!s && !confirm(a.name + " için " + saleMoney(cents) + " satış kaydedilsin mi? Bu kayıt silinemez.")) return;
+      if (!s && !confirm(a.name + " için " + saleMoney(cents) + " satış kaydedilsin mi?")) return;
       const button = saleEl("saleSubmit");
       if (button.disabled) return;
       button.disabled = true;
@@ -2451,7 +2513,7 @@
           result = { asset:{...a,sale} };
           if (!editing && s && category !== "expense") result.credit = {
             id:Date.now(), category, owner:ownerOf(a), name:"TL bakiyesi", institution:destination,
-            symbol:"TRY", currency:"TRY", quantity:cents/100, unitPrice:1, costPrice:0, notes:a.name + " satışından"
+            symbol:"TRY", currency:"TRY", quantity:cents/100, unitPrice:1, costPrice:0, notes:a.name + " satışından", sourceSaleId:a.id
           };
         }
         const next = assets.map(row => row.id === a.id ? result.asset : row);
@@ -2465,6 +2527,30 @@
       } catch(err) { error.textContent = err.message; }
       finally { button.disabled = false; }
     };
+
+    async function deleteSale(id) {
+      const item = assets.find(a => a.id === id && a.sale);
+      if (!item) return;
+      if (!confirm(item.name + " satış kaydı, düzeltme/aktarım geçmişi ve bu satıştan oluşan TL bakiyeleri silinsin mi? Mal aktif varlıklar listesine geri alınır.")) return;
+      try {
+        if (useApi) await apiRequest("/api/sales/" + id, { method:"DELETE" });
+        const sale = item.sale;
+        const notes = item.name + " satışından";
+        assets = assets.flatMap(a => {
+          if (a.id === id) return [{ ...a, sale:null }];
+          const saleCredit = a.sourceSaleId === id || (a.notes === notes && ownerOf(a) === ownerOf(item) &&
+            sale.transfers?.some(t => t.category !== "expense" && a.category === t.category &&
+              (a.institution || a.name) === t.destination && Math.abs(Number(a.quantity) - t.cents / 100) < 0.000001));
+          return saleCredit ? [] : [a];
+        });
+        if (!useApi && !saveLocalAssets()) return;
+        recalc();
+        saleEl("saleDialog").close();
+        showToast("Satış kaydı silindi, mal aktif varlıklara döndü.");
+      } catch (err) {
+        showToast("Satış silinemedi: " + err.message);
+      }
+    }
 
     function onAssetCategoryChange() {
       const cat = document.getElementById("assetCategory").value;
@@ -2544,7 +2630,7 @@
         document.getElementById("assetQuantity").value = Number(existing.quantity).toLocaleString("tr-TR", { useGrouping: false, maximumFractionDigits: 20 });
         document.getElementById("assetCurrency").value = existing.currency;
         document.getElementById("assetUnitPrice").value = existing.unitPrice;
-        document.getElementById("assetCostPrice").value = formatCost(existing.costPrice);
+        document.getElementById("assetCostPrice").value = existing.symbol?.toUpperCase() === "USDT" ? "1" : formatCost(existing.costPrice);
         document.getElementById("assetNotes").value = existing.notes;
       } else {
         document.getElementById("assetInstitution").value = "";
@@ -2555,8 +2641,8 @@
         onAssetCategoryChange();
       }
 
-      document.getElementById("costCurrency").value = existing ? existing.costCurrency || existing.currency : "TRY";
-      document.getElementById("costMode").value = existing?.costMode || "unit";
+      document.getElementById("costCurrency").value = existing?.symbol?.toUpperCase() === "USDT" ? "USD" : existing ? existing.costCurrency || existing.currency : "TRY";
+      document.getElementById("costMode").value = existing?.symbol?.toUpperCase() === "USDT" ? "unit" : existing?.costMode || "unit";
       modal.classList.add("open");
       document.getElementById("assetUnitPrice").readOnly = false;
       previewCoin();
@@ -2588,6 +2674,13 @@
       if (payload.category === "goods") {
         Object.assign(payload, { quantity:1, currency:"TRY", symbol:"ADET", costCurrency:"TRY", costMode:"total", unitPrice:readCost("assetUnitPrice") });
         if (!(payload.unitPrice > 0 && Number.isFinite(payload.unitPrice))) return showToast("Malın güncel TL değerini girin.");
+      }
+      if (payload.category === "crypto" && payload.symbol === "USDT") {
+        payload.currency = "USD";
+        payload.unitPrice = 1;
+        payload.costCurrency = "USD";
+        payload.costMode = "unit";
+        if (!(payload.costPrice > 0)) payload.costPrice = 1;
       }
       if (!Number.isFinite(payload.costPrice)) return showToast("Maliyeti 2.379.158,50 biçiminde girin.");
       if (!Number.isFinite(payload.quantity)) return showToast("Geçerli bir miktar girin.");
@@ -2638,7 +2731,9 @@
     async function deleteAsset(id) {
       const item = assets.find(a => a.id === id);
       if (!item || item.sale) return;
-      if (item.category === "goods" && !confirm("Bu kaydı satış yapmadan silmek istiyor musunuz? Satış geliri için Sattım düğmesini kullanın.")) return;
+      if (!confirm(item.category === "goods"
+        ? "“" + item.name + "” kaydı satış yapmadan kalıcı olarak silinsin mi? Satış geliri için Sattım düğmesini kullanın."
+        : "“" + item.name + "” varlığı kalıcı olarak silinsin mi?")) return;
       if (!useApi) {
         assets = assets.filter((a) => a.id !== id);
         if (!saveLocalAssets()) return;
@@ -2690,6 +2785,8 @@
     }
 
     async function removeTier(id) {
+      const item = tiers.find(t => t.id === id);
+      if (!item || !confirm(item.type + " kademesi (" + item.solAmount + " SOL) kalıcı olarak silinsin mi?")) return;
       if (!useApi) {
         tiers = tiers.filter((t) => t.id !== id);
         saveLocalTiers();
@@ -2814,6 +2911,8 @@
     }
 
     async function deleteRecord(id) {
+      const item = records.find(r => r.id === id);
+      if (!item || !confirm("“" + item.month + "” aylık kaydı kalıcı olarak silinsin mi?")) return;
       if (!useApi) {
         records = records.filter((r) => r.id !== id);
         saveLocalRecords();

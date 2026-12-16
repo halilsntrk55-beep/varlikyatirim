@@ -285,7 +285,8 @@ export async function initSchema(): Promise<void> {
       ADD COLUMN IF NOT EXISTS cost_mode TEXT NOT NULL DEFAULT 'unit',
       ADD COLUMN IF NOT EXISTS owner_name TEXT NOT NULL DEFAULT '',
       ADD COLUMN IF NOT EXISTS is_goods BOOLEAN NOT NULL DEFAULT FALSE,
-      ADD COLUMN IF NOT EXISTS sale JSONB
+      ADD COLUMN IF NOT EXISTS sale JSONB,
+      ADD COLUMN IF NOT EXISTS source_sale_id INTEGER
   `;
 }
 
@@ -591,9 +592,9 @@ export async function recordSale(id: number, input: SaleAction) {
         AND jsonb_array_length(sale->'transfers') = ${version} AND sale->>'date' <= ${date}
       RETURNING *
     ), credit AS (
-      INSERT INTO asset_items (category, name, institution, symbol, quantity, currency, owner_name, notes)
+      INSERT INTO asset_items (category, name, institution, symbol, quantity, currency, owner_name, notes, source_sale_id)
       SELECT ${category}::text, 'TL bakiyesi', ${destination}::text, 'TRY', ${cents}::bigint / 100.0,
-        'TRY', owner_name, name || ' satışından' FROM changed WHERE ${category}::text <> 'expense'
+        'TRY', owner_name, name || ' satışından', id FROM changed WHERE ${category}::text <> 'expense'
       RETURNING *
     )
     SELECT changed.*, (SELECT to_jsonb(credit) FROM credit) AS credited FROM changed
@@ -606,6 +607,40 @@ export async function deleteAssetById(id: number): Promise<boolean> {
   const sql = getSql();
   const rows = (await sql`
     DELETE FROM asset_items WHERE id = ${id} AND sale IS NULL RETURNING id
+  `) as Row[];
+  return rows.length > 0;
+}
+
+export async function deleteSaleById(id: number): Promise<boolean> {
+  await ensureSchema();
+  const sql = getSql();
+  const rows = (await sql`
+    WITH sold AS (
+      SELECT id, name, owner_name, sale FROM asset_items
+      WHERE id = ${id} AND is_goods AND sale IS NOT NULL
+    ), legacy_credits AS (
+      SELECT DISTINCT credit.id
+      FROM asset_items credit
+      JOIN sold ON TRUE
+      CROSS JOIN LATERAL jsonb_array_elements(sold.sale->'transfers') transfer
+      WHERE credit.source_sale_id IS NULL
+        AND credit.category = transfer->>'category'
+        AND credit.institution = transfer->>'destination'
+        AND credit.owner_name = sold.owner_name
+        AND credit.notes = sold.name || ' satışından'
+        AND ABS(credit.quantity - (transfer->>'cents')::numeric / 100.0) < 0.000001
+        AND transfer->>'category' <> 'expense'
+    ), removed_credits AS (
+      DELETE FROM asset_items credit
+      WHERE credit.source_sale_id = ${id} OR credit.id IN (SELECT id FROM legacy_credits)
+      RETURNING id
+    ), restored AS (
+      UPDATE asset_items SET sale = NULL, updated_at = NOW()
+      WHERE id = ${id} AND is_goods AND sale IS NOT NULL
+        AND (SELECT COUNT(*) FROM removed_credits) >= 0
+      RETURNING id
+    )
+    SELECT id FROM restored
   `) as Row[];
   return rows.length > 0;
 }

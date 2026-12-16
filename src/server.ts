@@ -12,6 +12,7 @@ import {
   createAsset,
   createTier,
   deleteAssetById,
+  deleteSaleById,
   deleteMonthlyRecord,
   deleteTierById,
   ensureSchema,
@@ -153,6 +154,16 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     }
 
     const saleId = parseId(pathname, "/api/sales/");
+    if (method === "DELETE" && saleId !== null) {
+      if (!requireDatabase(res, label)) return;
+      const deleted = await deleteSaleById(saleId);
+      if (!deleted) {
+        sendJson(res, 404, { error: "Satış kaydı bulunamadı." }, label);
+        return;
+      }
+      sendJson(res, 200, { ok: true }, label);
+      return;
+    }
     if (method === "POST" && saleId !== null) {
       if (!requireDatabase(res, label)) return;
       const result = await recordSale(saleId, await readJsonBody<SaleAction>(req));
