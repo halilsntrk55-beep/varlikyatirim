@@ -2333,6 +2333,7 @@
     const saleMoney = cents => preciseTry(cents / 100);
     const saleDay = date => date.split("-").reverse().join(".");
     let currentSale = null;
+    let correctingSale = false;
 
     function renderGoods(v, t) {
       const goods = assets.filter(a => a.category === "goods");
@@ -2348,10 +2349,14 @@
         const profit = s.cost > 0 ? "Alış " + preciseTry(s.cost) + " · Satış kârı / zararı " + preciseTry(diff) : "Alış maliyeti girilmedi";
         return '<article class="sale-item"><b>' + escapeHtml(a.name) + ' · ' + saleMoney(s.cents) +
           '</b><p>' + escapeHtml(ownerOf(a)) + ' · ' + saleDay(s.date) + '</p><small>' + profit + '</small>' +
+          (s.corrections?.length ? '<details><summary>Düzeltme geçmişi</summary>' +
+            s.corrections.map(c => '<p>' + new Date(c.at).toLocaleString("tr-TR") + ' · ' +
+              saleMoney(c.previous) + ' → ' + saleMoney(c.cents) + '</p>').join("") + '</details>' : '') +
           s.transfers.map(x => '<p>' + saleDay(x.date) + ' · ' + saleKinds[x.category] + ' → ' +
             escapeHtml(x.destination) + ' · ' + saleMoney(x.cents) + '</p>').join("") +
           '<p><b>Kalan ' + saleMoney(s.remaining) + '</b></p>' + (s.remaining ?
-            '<button class="btn btn-primary" onclick="showSale(' + a.id + ')">Parayı dağıt</button>' : 'Dağıtım tamamlandı') + '</article>';
+            '<button class="btn btn-primary" onclick="showSale(' + a.id + ')">Parayı dağıt</button>' : 'Dağıtım tamamlandı') +
+          ' <button class="btn btn-outline" onclick="showSale(' + a.id + ', true)">Tutarı düzenle</button></article>';
       }).join("") || "Satış yaptığınızda tutar ve para hareketleri burada kalır.";
     }
 
@@ -2366,36 +2371,46 @@
     }
 
     saleEl("destKind").onchange = destinationChoices;
-    function showSale(id) {
+    function showSale(id, edit = false) {
       currentSale = assets.find(a => a.id === id && a.category === "goods");
       if (!currentSale) return;
       const s = currentSale.sale;
+      correctingSale = edit && !!s;
+      const allocating = !!s && !correctingSale;
       if (!s) saleEl("destKind").value = "bank";
       const now = new Date();
       const today = new Date(now.getTime() - now.getTimezoneOffset()*60000).toISOString().slice(0,10);
-      saleEl("saleTitle").textContent = s ? "Parayı nereye aktardınız?" : "Satış kaydı";
+      saleEl("saleTitle").textContent = correctingSale ? "Satış tutarını düzenle" : s ? "Parayı nereye aktardınız?" : "Satış kaydı";
       saleEl("saleInfo").textContent = currentSale.name + " · " + ownerOf(currentSale) +
         (s ? " · Kalan " + saleMoney(s.remaining) : " · Güncel değer " + preciseTry(currentSale.unitPrice));
       saleEl("saleDate").max = today;
       saleEl("saleDate").min = s?.date || "";
       saleEl("saleDate").value = today;
-      saleEl("saleAmount").value = "";
-      saleEl("amountLabel").textContent = s ? "Aktarılacak tutar (TL)" : "Satış bedeli (TL)";
-      saleEl("destinationFields").hidden = !s;
-      saleEl("destName").required = !!s;
-      saleEl("saleSubmit").textContent = s ? "Hareketi kaydet" : "Satışı kaydet";
-      saleEl("later").textContent = s ? "Sonra dağıt" : "Vazgeç";
+      saleEl("saleDate").disabled = correctingSale;
+      saleEl("saleDate").style.display = correctingSale ? "none" : "";
+      document.querySelector('label[for="saleDate"]').style.display = correctingSale ? "none" : "";
+      saleEl("saleAmount").value = correctingSale ? formatCost(s.cents / 100) : "";
+      saleEl("amountLabel").textContent = allocating ? "Aktarılacak tutar (TL)" : "Satış bedeli (TL)";
+      saleEl("destinationFields").hidden = !allocating;
+      saleEl("destName").required = allocating;
+      saleEl("saleSubmit").textContent = correctingSale ? "Düzeltmeyi kaydet" : allocating ? "Hareketi kaydet" : "Satışı kaydet";
+      saleEl("later").textContent = allocating ? "Sonra dağıt" : "Vazgeç";
       saleEl("saleError").textContent = "";
       saleEl("saleStorage").textContent = useApi ? "" : "Yerel kayıt · Veriler yalnızca bu tarayıcıda saklanır.";
-      if (s) destinationChoices();
+      if (correctingSale) {
+        saleEl("saleHint").textContent = "Önceki tutar " + saleMoney(s.cents) + " · Dağıtılan " +
+          saleMoney(s.cents - s.remaining) + ". Satış tarihi ve aktarımlar korunur.";
+      } else if (allocating) destinationChoices();
       else saleEl("saleHint").textContent = "Satış kaydı silinemez. Sonraki adımda parayı dağıtabilirsiniz.";
       if (!saleEl("saleDialog").open) saleEl("saleDialog").showModal();
-      saleEl(s ? "destKind" : "saleAmount").focus();
+      saleEl(allocating ? "destKind" : "saleAmount").focus();
+      if (correctingSale) saleEl("saleAmount").select();
     }
 
     saleEl("saleForm").onsubmit = async event => {
       event.preventDefault();
       const a = currentSale;
+      const editing = correctingSale;
       const amount = readCost("saleAmount");
       const cents = Math.round(amount * 100);
       const s = a.sale;
@@ -2405,9 +2420,18 @@
       const error = saleEl("saleError");
       if (!Number.isSafeInteger(cents) || cents <= 0 || Math.abs(cents - amount * 100) > 0.00001)
         return error.textContent = "Pozitif bir TL tutarı girin. Kuruş için virgül kullanın.";
-      if (s && cents > s.remaining) return error.textContent = "Kalan tutarı aşamazsınız.";
-      if (s && !destination) return error.textContent = "Hesap veya harcama adı girin.";
-      const action = { action:s ? "allocate" : "sell", version:s?.transfers.length || 0, cents, date, category, destination };
+      if (editing) {
+        const spent = s.cents - s.remaining;
+        if (cents === s.cents) return error.textContent = "Yeni satış tutarını girin.";
+        if (cents < spent) return error.textContent = "Satış tutarı dağıtılan " + saleMoney(spent) + " tutarından az olamaz.";
+        if (!confirm(a.name + " satış bedeli " + saleMoney(s.cents) + " yerine " + saleMoney(cents) +
+          " olacak. Kalan " + saleMoney(cents - spent) + ". Kaydedilsin mi?")) return;
+      } else if (s) {
+        if (cents > s.remaining) return error.textContent = "Kalan tutarı aşamazsınız.";
+        if (!destination) return error.textContent = "Hesap veya harcama adı girin.";
+      }
+      const action = { action:editing ? "correct" : s ? "allocate" : "sell", previous:s?.cents,
+        version:s?.transfers.length || 0, cents, date, category, destination };
       if (!s && !confirm(a.name + " için " + saleMoney(cents) + " satış kaydedilsin mi? Bu kayıt silinemez.")) return;
       const button = saleEl("saleSubmit");
       if (button.disabled) return;
@@ -2419,10 +2443,13 @@
         } else {
           const latest = JSON.parse(localStorage.getItem("varlikyatirim_assets") || "[]").find(row => row.id === a.id);
           if (!latest || JSON.stringify(latest.sale) !== JSON.stringify(s)) throw Error("Kayıt değişti. Sayfayı yenileyin.");
-          const sale = s ? { ...s, remaining:s.remaining-cents, transfers:[...s.transfers,{date,cents,category,destination}] } :
+          const sale = editing ? {
+            ...s, cents, remaining:cents - (s.cents - s.remaining),
+            corrections:[...(s.corrections || []), { previous:s.cents, cents, at:new Date().toISOString() }]
+          } : s ? { ...s, remaining:s.remaining-cents, transfers:[...s.transfers,{date,cents,category,destination}] } :
             { date, cents, remaining:cents, cost:a.costPrice || 0, transfers:[] };
           result = { asset:{...a,sale} };
-          if (s && category !== "expense") result.credit = {
+          if (!editing && s && category !== "expense") result.credit = {
             id:Date.now(), category, owner:ownerOf(a), name:"TL bakiyesi", institution:destination,
             symbol:"TRY", currency:"TRY", quantity:cents/100, unitPrice:1, costPrice:0, notes:a.name + " satışından"
           };
@@ -2432,9 +2459,9 @@
         if (!useApi && !saveLocalAssets(next)) throw Error("Kayıt değişti. Sayfayı yenileyin.");
         assets = next;
         recalc(false);
-        if (result.asset.sale.remaining) showSale(a.id);
+        if (!editing && result.asset.sale.remaining) showSale(a.id);
         else saleEl("saleDialog").close();
-        showToast(s ? "Hareket kaydedildi." : "Satış kaydedildi.");
+        showToast(editing ? "Satış tutarı düzeltildi." : s ? "Hareket kaydedildi." : "Satış kaydedildi.");
       } catch(err) { error.textContent = err.message; }
       finally { button.disabled = false; }
     };

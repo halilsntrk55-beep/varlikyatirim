@@ -54,7 +54,8 @@ export interface AssetItem {
   costCurrency?: AssetCurrency;
   costMode?: "unit" | "total";
   owner?: string;
-  sale?: { cents: number; date: string; cost: number; remaining: number; transfers: unknown[] };
+  sale?: { cents: number; date: string; cost: number; remaining: number; transfers: unknown[];
+    corrections?: { previous: number; cents: number; at: string }[] };
   currency: AssetCurrency;
   notes: string;
 }
@@ -533,7 +534,8 @@ export async function updateAssetById(
 
 export interface SaleAction {
   cents: number;
-  action: "sell" | "allocate";
+  action: "sell" | "allocate" | "correct";
+  previous?: number;
   version: number;
   destination: string;
   category: string;
@@ -554,6 +556,23 @@ export async function recordSale(id: number, input: SaleAction) {
         'transfers', '[]'::jsonb), updated_at = NOW()
       WHERE id = ${id} AND is_goods AND sale IS NULL AND currency = 'TRY'
         AND COALESCE(cost_currency, currency) = 'TRY'
+      RETURNING *
+    ` as Row[];
+    return rows.length ? { asset: mapAsset(rows[0]) } : null;
+  }
+  if (action === "correct") {
+    const previous = input.previous;
+    if (!Number.isSafeInteger(previous) || previous === cents || !Number.isInteger(version)) return null;
+    const log = JSON.stringify([{ previous, cents, at: new Date().toISOString() }]);
+    const rows = await sql`
+      UPDATE asset_items SET sale = sale || jsonb_build_object(
+        'cents', ${cents}::bigint,
+        'remaining', (sale->>'remaining')::bigint + ${cents}::bigint - ${previous}::bigint,
+        'corrections', COALESCE(sale->'corrections', '[]'::jsonb) || ${log}::jsonb
+      ), updated_at = NOW()
+      WHERE id = ${id} AND is_goods AND (sale->>'cents')::bigint = ${previous}
+        AND jsonb_array_length(sale->'transfers') = ${version}
+        AND (sale->>'cents')::bigint - (sale->>'remaining')::bigint <= ${cents}
       RETURNING *
     ` as Row[];
     return rows.length ? { asset: mapAsset(rows[0]) } : null;
