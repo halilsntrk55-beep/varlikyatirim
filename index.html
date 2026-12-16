@@ -934,6 +934,13 @@
       .market { order:0; grid-template-columns:repeat(2,1fr); row-gap:12px; }
       .market span:nth-child(3) { border:0; }
     }
+    .pnl-summary { display:flex; flex-wrap:wrap; gap:10px 32px; color:var(--text2); font-size:13px; }
+    .pnl-summary div { flex:1 1 150px; }
+    .pnl-summary div:first-child { flex:1.4 1 235px; }
+    .pnl-summary strong { display:block; color:var(--text); font-size:18px; font-variant-numeric:tabular-nums; }
+    .pnl-summary small { flex-basis:100%; font-size:12px; }
+    #costPreview:not(:empty) { display:block; padding:10px; margin:6px 0; background:var(--card2); border-radius:8px; font-size:14px; }
+    .li-right .badge-green,.li-right .badge-red { white-space:normal; }
   </style>
 </head>
 <body>
@@ -1009,6 +1016,12 @@
           </div>
         </div>
 
+        <section class="card pnl-summary" aria-label="Toplam kâr ve zarar">
+          <div>Toplam kâr / zarar<strong id="pnlTotal">—</strong></div>
+          <div>Alış maliyeti<strong id="costTotal">—</strong></div>
+          <div>Güncel değer<strong id="pricedTotal">—</strong></div>
+          <small id="pnlScope"></small>
+        </section>
         <div class="grid-2">
           <article class="card history">
             <div class="card-title"><b>Portföy değeri</b>
@@ -1400,13 +1413,30 @@
             <input type="number" id="assetUnitPrice" step="any" required value="1" />
           </div>
           <div class="modal-grp">
-            <label for="assetCostPrice">Birim Maliyet (opsiyonel)</label>
-            <input type="number" id="assetCostPrice" step="any" value="0" />
+            <label for="assetCostPrice">Alış maliyeti (isteğe bağlı)</label>
+            <input type="text" inputmode="decimal" id="assetCostPrice" placeholder="Örn. 2.379.158,50" />
+          </div>
+          <div class="modal-grp">
+            <label for="costMode">Girdiğim tutar</label>
+            <select id="costMode">
+              <option value="unit">Birim alış fiyatı</option>
+              <option value="total">Ödediğim toplam</option>
+            </select>
+          </div>
+          <div class="modal-grp">
+            <label for="costCurrency">Maliyet para birimi</label>
+            <select id="costCurrency">
+              <option value="TRY">Türk lirası (TL)</option>
+              <option value="USD">Dolar (USD)</option>
+              <option value="EUR">Euro (EUR)</option>
+              <option value="GAU">Gram altın (GAU)</option>
+            </select>
           </div>
         </div>
 
         <div class="modal-grp">
           <output id="coinPreview" hidden aria-live="polite" style="color:var(--accent);font-weight:600"></output>
+          <output id="costPreview" aria-live="polite"></output>
           <label for="assetNotes">Not (opsiyonel — vade, faiz oranı vb.)</label>
           <input type="text" id="assetNotes" placeholder="örn: %46 günlük faiz, uzun vade..." />
         </div>
@@ -1569,13 +1599,19 @@
       else if (asset.currency === "GAU") valueTry = rawValue * v.gramAltinTry;
 
       const valueUsd = asset.currency === "USD" ? rawValue : v.usdTryRate > 0 ? valueTry / v.usdTryRate : 0;
-      const hasCost = costPrice > 0;
-      const pnlNative = hasCost ? (unitPrice - costPrice) * qty : 0;
-      const pnlPct = hasCost ? ((unitPrice - costPrice) / costPrice) * 100 : 0;
-      return { rawValue, valueTry, valueUsd, hasCost, pnlNative, pnlPct };
+      const rates = { TRY:1, USD:v.usdTryRate, EUR:v.eurTryRate, GAU:v.gramAltinTry };
+      const costTry = costPrice * (asset.costMode === "total" ? 1 : qty) * rates[asset.costCurrency || asset.currency];
+      const hasCost = qty > 0 && costTry > 0;
+      const pnlTry = hasCost ? valueTry - costTry : 0;
+      const pnlPct = hasCost ? pnlTry / costTry * 100 : 0;
+      return { rawValue, valueTry, valueUsd, hasCost, costTry, pnlTry, pnlPct };
     }
 
     function computePortfolioTotals(v) {
+      const includeSol = v.includeSolCalcInTotal && v.initialTotalTry > 0;
+      let costTotal = includeSol ? v.initialTotalTry : 0;
+      let pricedTotal = includeSol ? v.currentNetTry : 0;
+      let costCount = 0;
       let bankTry = 0;
       let bankByCurr = { TRY: 0, USD: 0, EUR: 0, GAU: 0 };
       let cryptoItemsTry = 0;
@@ -1586,6 +1622,11 @@
 
       assets.forEach((a) => {
         const av = getAssetValues(a, v);
+        if (av.hasCost) {
+          costTotal += av.costTry;
+          pricedTotal += av.valueTry;
+          costCount++;
+        }
         if (a.category === "bank") {
           bankTry += av.valueTry;
           bankByCurr[a.currency] = (bankByCurr[a.currency] || 0) + av.rawValue;
@@ -1593,7 +1634,7 @@
           cryptoItemsTry += av.valueTry;
           if (av.hasCost) {
             cryptoHasCost = true;
-            cryptoItemsPnlUsd += a.currency === "USD" ? av.pnlNative : (v.usdTryRate > 0 ? av.pnlNative / v.usdTryRate : 0);
+            cryptoItemsPnlUsd += v.usdTryRate > 0 ? av.pnlTry / v.usdTryRate : 0;
           }
         } else if (a.category === "gold") {
           goldTry += av.valueTry;
@@ -1610,7 +1651,7 @@
 
       return {
         bankTry,
-        bankByCurr,
+        bankByCurr, costTotal, pricedTotal, costCount, includeSol,
         cryptoItemsTry,
         cryptoItemsPnlUsd,
         cryptoHasCost,
@@ -1624,8 +1665,27 @@
       };
     }
 
+    function preciseTry(value) {
+      return value.toLocaleString("tr-TR", {minimumFractionDigits:2, maximumFractionDigits:2}) + " TL";
+    }
+
+    function pnlText(value, percent) {
+      return (value > 0 ? "+" : "") + preciseTry(value) + " (" +
+        (percent / 100).toLocaleString("tr-TR", {style:"percent", maximumFractionDigits:2}) + ")";
+    }
+
     function renderOverviewAndSections(v) {
       const t = computePortfolioTotals(v);
+      const pnl = t.pricedTotal - t.costTotal;
+      const total = document.getElementById("pnlTotal");
+      total.textContent = t.costTotal ? pnlText(pnl, pnl / t.costTotal * 100) : "—";
+      total.style.color = pnl > 0 ? "var(--green)" : pnl < 0 ? "var(--danger)" : "var(--text)";
+      document.getElementById("costTotal").textContent = t.costTotal ? preciseTry(t.costTotal) : "—";
+      document.getElementById("pricedTotal").textContent = t.costTotal ? preciseTry(t.pricedTotal) : "—";
+      document.getElementById("pnlScope").textContent = t.costTotal
+        ? t.costCount + " maliyetli varlık" + (t.includeSol ? " + SOL hesaplayıcı" : "") +
+          " · Maliyetsiz kayıtlar hariç. Döviz maliyetleri güncel kurla TL’ye çevrilir."
+        : "Kâr ve zararı görmek için varlıklarınıza alış maliyeti ekleyin.";
       const bankUsd = v.usdTryRate > 0 ? t.bankTry / v.usdTryRate : 0;
       const investTry = t.cryptoTry + t.goldOtherTry;
       const investUsd = v.usdTryRate > 0 ? investTry / v.usdTryRate : 0;
@@ -1695,8 +1755,8 @@
 
       let pnlBadge = "";
       if (av.hasCost) {
-        const sign = av.pnlNative >= 0 ? "+" : "";
-        pnlBadge = `<span class="${av.pnlNative >= 0 ? "badge-green" : "badge-red"}" style="margin-top:3px;">${sign}${av.pnlPct.toFixed(1)}%</span>`;
+        pnlBadge = '<span class="' + (av.pnlTry >= 0 ? "badge-green" : "badge-red") +
+          '">' + pnlText(av.pnlTry, av.pnlPct) + '</span>';
       }
 
       return `
@@ -1920,7 +1980,48 @@
       return /^-?(?:\d+\.?\d*|\.\d+)$/.test(raw) ? Number(raw) : NaN;
     }
 
+    function readCost() {
+      const raw = document.getElementById("assetCostPrice").value.trim();
+      if (!raw) return 0;
+      if (/^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(raw)) return Number(raw.replaceAll(".", "").replace(",", "."));
+      return /^(?:[0-9]+(?:[.,][0-9]+)?|[.,][0-9]+)$/.test(raw) ? Number(raw.replace(",", ".")) : NaN;
+    }
+
+    function formatCost(n) {
+      return n ? n.toLocaleString("tr-TR", {maximumFractionDigits:20}) : "";
+    }
+
+    document.getElementById("assetCostPrice").addEventListener("blur", event => {
+      const amount = readCost();
+      if (Number.isFinite(amount)) event.target.value = formatCost(amount);
+    });
+
     function previewCoin() {
+      previewPrice();
+      const form = document.getElementById("assetForm").elements;
+      const out = document.getElementById("costPreview");
+      const cost = readCost();
+      const qty = readQuantity();
+      const symbol = form.assetSymbol.value.trim().toUpperCase();
+      form.costMode.options[0].textContent = "1 " + symbol + " alış fiyatı";
+      if (!Number.isFinite(cost)) {
+        out.textContent = "Geçerli bir tutar girin. Örnek 2.379.158,50";
+        return;
+      }
+      if (!cost || !(qty > 0)) {
+        out.textContent = "";
+        return;
+      }
+      const av = getAssetValues({
+        category:form.assetCategory.value, symbol, quantity:qty,
+        currency:form.assetCurrency.value, unitPrice:Number(form.assetUnitPrice.value),
+        costCurrency:form.costCurrency.value, costMode:form.costMode.value, costPrice:cost
+      }, getValues());
+      out.textContent = "Toplam maliyet " + preciseTry(av.costTry) +
+        (av.valueTry > 0 ? " · Kâr / zarar " + pnlText(av.pnlTry, av.pnlPct) : "");
+    }
+
+    function previewPrice() {
       const form = document.getElementById("assetForm").elements;
       const output = document.getElementById("coinPreview");
       const symbol = form.assetSymbol.value.trim().toUpperCase();
@@ -1989,8 +2090,8 @@
       const request = requestRates();
       if (editing()) previewCoin();
       try { await request; } catch { /* Show saved values with a status label. */ }
-      if (editing()) previewCoin();
       updateMarket();
+      if (editing()) previewCoin();
       recalc(false);
     }
 
@@ -2117,17 +2218,19 @@
         document.getElementById("assetQuantity").value = Number(existing.quantity).toLocaleString("tr-TR", { useGrouping: false, maximumFractionDigits: 20 });
         document.getElementById("assetCurrency").value = existing.currency;
         document.getElementById("assetUnitPrice").value = existing.unitPrice;
-        document.getElementById("assetCostPrice").value = existing.costPrice;
+        document.getElementById("assetCostPrice").value = formatCost(existing.costPrice);
         document.getElementById("assetNotes").value = existing.notes;
       } else {
         document.getElementById("assetInstitution").value = "";
         document.getElementById("assetName").value = "";
         document.getElementById("assetQuantity").value = "";
-        document.getElementById("assetCostPrice").value = "0";
+        document.getElementById("assetCostPrice").value = "";
         document.getElementById("assetNotes").value = "";
         onAssetCategoryChange();
       }
 
+      document.getElementById("costCurrency").value = existing ? existing.costCurrency || existing.currency : "TRY";
+      document.getElementById("costMode").value = existing?.costMode || "unit";
       modal.classList.add("open");
       document.getElementById("assetUnitPrice").readOnly = false;
       previewCoin();
@@ -2149,9 +2252,12 @@
         quantity: readQuantity(),
         currency: document.getElementById("assetCurrency").value,
         unitPrice: parseFloat(document.getElementById("assetUnitPrice").value) || 0,
-        costPrice: parseFloat(document.getElementById("assetCostPrice").value) || 0,
+        costPrice: readCost(),
+        costCurrency: document.getElementById("costCurrency").value,
+        costMode: document.getElementById("costMode").value,
         notes: document.getElementById("assetNotes").value.trim(),
       };
+      if (!Number.isFinite(payload.costPrice)) return showToast("Maliyeti 2.379.158,50 biçiminde girin.");
       if (!Number.isFinite(payload.quantity)) return showToast("Geçerli bir miktar girin.");
       if (payload.category === "crypto") {
         if (!payload.name) payload.name = payload.symbol === "BTC" ? "Bitcoin" : payload.symbol;

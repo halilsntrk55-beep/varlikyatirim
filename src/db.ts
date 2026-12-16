@@ -51,6 +51,8 @@ export interface AssetItem {
   quantity: number;
   unitPrice: number;
   costPrice: number;
+  costCurrency?: AssetCurrency;
+  costMode?: "unit" | "total";
   currency: AssetCurrency;
   notes: string;
 }
@@ -163,6 +165,8 @@ function mapAsset(row: Row): AssetItem {
     quantity: Number(row.quantity ?? 0),
     unitPrice: Number(row.unit_price ?? 1),
     costPrice: Number(row.cost_price ?? 0),
+    costCurrency: normalizeCurrency(row.cost_currency ?? row.currency),
+    costMode: row.cost_mode === "total" ? "total" : "unit",
     currency: normalizeCurrency(row.currency),
     notes: String(row.notes ?? ""),
   };
@@ -269,6 +273,11 @@ export async function initSchema(): Promise<void> {
       notes TEXT NOT NULL DEFAULT '',
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
+  `;
+  await sql`
+    ALTER TABLE asset_items
+      ADD COLUMN IF NOT EXISTS cost_currency TEXT,
+      ADD COLUMN IF NOT EXISTS cost_mode TEXT NOT NULL DEFAULT 'unit'
   `;
 }
 
@@ -462,7 +471,7 @@ export async function createAsset(input: Omit<AssetItem, "id">): Promise<AssetIt
   const currency = normalizeCurrency(input.currency);
   const rows = (await sql`
     INSERT INTO asset_items (
-      category, institution, name, symbol, quantity, unit_price, cost_price, currency, notes, updated_at
+      category, institution, name, symbol, quantity, unit_price, cost_price, cost_currency, cost_mode, currency, notes, updated_at
     )
     VALUES (
       ${category},
@@ -472,6 +481,8 @@ export async function createAsset(input: Omit<AssetItem, "id">): Promise<AssetIt
       ${Number(input.quantity) || 0},
       ${Number(input.unitPrice) || 0},
       ${Number(input.costPrice) || 0},
+      ${normalizeCurrency(input.costCurrency ?? currency)},
+      ${input.costMode === "total" ? "total" : "unit"},
       ${currency},
       ${String(input.notes ?? "").trim()},
       NOW()
@@ -498,6 +509,8 @@ export async function updateAssetById(
         quantity = ${Number(input.quantity) || 0},
         unit_price = ${Number(input.unitPrice) || 0},
         cost_price = ${Number(input.costPrice) || 0},
+        cost_currency = ${normalizeCurrency(input.costCurrency ?? currency)},
+        cost_mode = ${input.costMode === "total" ? "total" : "unit"},
         currency = ${currency},
         notes = ${String(input.notes ?? "").trim()},
         updated_at = NOW()
