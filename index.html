@@ -867,6 +867,21 @@
       .modal-bx { border-radius: 14px 14px 0 0; }
       .toast { bottom: 86px; }
     }
+    .price-summary {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      padding: 20px;
+      margin-top: 16px;
+      background: var(--card2);
+      color: var(--muted);
+      border-radius: 16px;
+      font-size: .875rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .price-summary strong { display: block; color: var(--text); font-size: 1.3rem; }
+    .price-summary p { grid-column: 1 / -1; margin: 0; }
+    @media(max-width:680px){ .price-summary { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -970,20 +985,7 @@
               </div>
             </div>
             <div class="save-bar">
-              <select id="selectedMonth">
-                <option>Ocak 2027</option>
-                <option>Şubat 2027</option>
-                <option>Mart 2027</option>
-                <option>Nisan 2027</option>
-                <option>Mayıs 2027</option>
-                <option>Haziran 2027</option>
-                <option>Temmuz 2027</option>
-                <option>Ağustos 2027</option>
-                <option>Eylül 2027</option>
-                <option>Ekim 2027</option>
-                <option>Kasım 2027</option>
-                <option>Aralık 2027</option>
-              </select>
+              <select id="selectedMonth" aria-label="Kayıt dönemi"></select>
               <button type="button" class="btn btn-primary" onclick="saveMonthlyRecord()">💾 Dönemi Kaydet</button>
             </div>
           </div>
@@ -1130,6 +1132,12 @@
                 <div class="stat-badge" id="card-targ-diff">Beklenen Fark: +$903.81 (+%82.06)</div>
               </div>
             </div>
+      <section class="price-summary" aria-label="SOL fiyat karşılaştırması">
+        <div>Başabaş fiyatı<strong id="break-even">—</strong></div>
+        <div>Güncel SOL fiyatı<strong id="spot-price">—</strong></div>
+        <div>Hedefe kalan artış<strong id="target-gap">—</strong></div>
+        <p>Başabaş fiyatı, staking ödülü ve satış komisyonu hesaba katıldığında anaparanızı geri alacağınız SOL fiyatıdır.</p>
+      </section>
           </div>
         </details>
 
@@ -1303,7 +1311,7 @@
         <div class="form-grid">
           <div class="modal-grp">
             <label for="assetQuantity">Miktar / Tutar</label>
-            <input type="number" id="assetQuantity" step="any" required value="0" />
+            <input type="text" id="assetQuantity" inputmode="decimal" required placeholder="Örn. 0,01" />
           </div>
           <div class="modal-grp">
             <label for="assetCurrency">Fiyat Para Birimi</label>
@@ -1328,6 +1336,7 @@
         </div>
 
         <div class="modal-grp">
+          <output id="coinPreview" hidden aria-live="polite" style="color:var(--accent);font-weight:600"></output>
           <label for="assetNotes">Not (opsiyonel — vade, faiz oranı vb.)</label>
           <input type="text" id="assetNotes" placeholder="örn: %46 günlük faiz, uzun vade..." />
         </div>
@@ -1429,7 +1438,7 @@
       const num = Number(n || 0);
       return Number.isInteger(num)
         ? num.toLocaleString("tr-TR")
-        : num.toLocaleString("tr-TR", { maximumFractionDigits: 6 });
+        : num.toLocaleString("tr-TR", { maximumFractionDigits: 8 });
     }
 
     function getValues() {
@@ -1472,16 +1481,17 @@
 
     function getAssetValues(asset, v) {
       const qty = Number(asset.quantity) || 0;
-      const unitPrice = Number(asset.unitPrice) || 0;
+      const quote = coinQuote(asset);
+      const unitPrice = quote?.price ?? (Number(asset.unitPrice) || 0);
       const costPrice = Number(asset.costPrice) || 0;
       const rawValue = qty * unitPrice;
 
       let valueTry = rawValue;
-      if (asset.currency === "USD") valueTry = rawValue * v.usdTryRate;
+      if (asset.currency === "USD") valueTry = rawValue * (quote?.usdTry ?? v.usdTryRate);
       else if (asset.currency === "EUR") valueTry = rawValue * v.eurTryRate;
       else if (asset.currency === "GAU") valueTry = rawValue * v.gramAltinTry;
 
-      const valueUsd = v.usdTryRate > 0 ? valueTry / v.usdTryRate : 0;
+      const valueUsd = asset.currency === "USD" ? rawValue : v.usdTryRate > 0 ? valueTry / v.usdTryRate : 0;
       const hasCost = costPrice > 0;
       const pnlNative = hasCost ? (unitPrice - costPrice) * qty : 0;
       const pnlPct = hasCost ? ((unitPrice - costPrice) / costPrice) * 100 : 0;
@@ -1596,7 +1606,11 @@
       const subParts = [];
       if (a.institution) subParts.push(escapeHtml(a.institution));
       if (a.category === "crypto" || a.category === "gold" || a.category === "other") {
-        subParts.push(`${fmtQty(a.quantity)} ${escapeHtml(a.symbol)} × ${fmtQty(a.unitPrice)} ${escapeHtml(a.currency)}`);
+        const quote = coinQuote(a);
+        subParts.push(`${fmtQty(a.quantity)} ${escapeHtml(a.symbol)} × ${fmtQty(quote?.price ?? a.unitPrice)} ${escapeHtml(a.currency)}`);
+        if (a.category === "crypto" && a.currency === "USD") {
+          subParts.push(quote ? "Kur " + quote.time : "Kayıtlı fiyat · canlı kur yok");
+        }
       } else if (a.currency !== "TRY") {
         subParts.push(`${fmtQty(a.quantity)} ${escapeHtml(a.currency)}`);
       }
@@ -1746,8 +1760,25 @@
       }, 400);
     }
 
+    function updatePriceSummary(v) {
+      const netSol = v.totalSolAfterStake * (1 - v.commissionRate / 100);
+      document.getElementById("break-even").textContent =
+        netSol > 0 && v.initialTotalUsd > 0 ? fmtUsd(v.initialTotalUsd / netSol) : "—";
+      document.getElementById("spot-price").textContent =
+        v.currentPriceUsd > 0 ? fmtUsd(v.currentPriceUsd) : "—";
+      let gap = "—";
+      if (v.currentPriceUsd > 0 && v.targetPriceUsd > 0) {
+        gap = v.currentPriceUsd >= v.targetPriceUsd ? "Hedefe ulaşıldı" :
+          (v.targetPriceUsd / v.currentPriceUsd - 1).toLocaleString("tr-TR", {
+            style: "percent", maximumFractionDigits: 2
+          });
+      }
+      document.getElementById("target-gap").textContent = gap;
+    }
+
     function recalc() {
       const v = getValues();
+      updatePriceSummary(v);
       document.getElementById("days-label").textContent = v.stakingDays + " Gün";
       document.getElementById("earned-sol-label").textContent =
         `+${v.earnedSol.toFixed(4)} SOL (Toplam: ${v.totalSolAfterStake.toFixed(4)} SOL)`;
@@ -1777,11 +1808,77 @@
       scheduleSaveSettings();
     }
 
+    let coinRates = null;
+    let pendingRates = null;
+    function requestRates() {
+      if (!pendingRates) {
+        pendingRates = apiRequest("/api/rates", { timeoutMs: 8000 })
+          .then(rates => { coinRates = rates; return rates; })
+          .catch(error => { coinRates = null; throw error; })
+          .finally(() => { pendingRates = null; });
+      }
+      return pendingRates;
+    }
+
+    function coinQuote(asset) {
+      if (asset.category !== "crypto" || asset.currency !== "USD") return null;
+      const price = coinRates?.cryptoUsd?.[asset.symbol.trim().toUpperCase()];
+      if (!(price > 0 && coinRates.usdTry > 0)) return null;
+      return { price, usdTry: coinRates.usdTry, time: new Date(coinRates.updatedAt).toLocaleTimeString("tr-TR") };
+    }
+
+    function readQuantity() {
+      const raw = document.getElementById("assetQuantity").value.trim().replace(",", ".");
+      return /^-?(?:\d+\.?\d*|\.\d+)$/.test(raw) ? Number(raw) : NaN;
+    }
+
+    function previewCoin() {
+      const form = document.getElementById("assetForm").elements;
+      const output = document.getElementById("coinPreview");
+      const symbol = form.assetSymbol.value.trim().toUpperCase();
+      const crypto = form.assetCategory.value === "crypto";
+      const enabled = crypto && form.assetCurrency.value === "USD";
+      const quote = coinQuote({ category: form.assetCategory.value, currency: form.assetCurrency.value, symbol });
+      form.assetName.required = !crypto;
+      form.assetName.placeholder = crypto ? (symbol === "BTC" ? "Bitcoin" : symbol) : "Varlık veya hesap adı";
+      const price = form.assetUnitPrice;
+      if (price.readOnly && !quote) price.value = form.assetCategory.value === "bank" ? "1" : "";
+      price.readOnly = !!quote;
+      output.hidden = !enabled;
+      if (!enabled) return;
+      if (!quote) {
+        output.textContent = pendingRates ? "Kur alınıyor…" : "Canlı kur alınamadı. Birim fiyatı elle girebilirsiniz.";
+        return;
+      }
+      price.value = quote.price;
+      const qty = readQuantity();
+      output.textContent = qty > 0
+        ? fmtQty(qty) + " " + symbol + " ≈ " + fmtUsd(qty * quote.price) + " · " + fmtQty(Number((qty * quote.price * quote.usdTry).toFixed(2))) + " TL"
+        : "1 " + symbol + " ≈ " + fmtUsd(quote.price) + " · " + quote.time;
+    }
+
+    async function refreshCoins() {
+      const editing = () => document.getElementById("assetModal").classList.contains("open") &&
+        document.getElementById("assetCategory").value === "crypto";
+      if (!editing() && !assets.some(a => a.category === "crypto" && a.currency === "USD")) return;
+      const request = requestRates();
+      if (editing()) previewCoin();
+      try { await request; } catch { /* Show saved values with a status label. */ }
+      if (editing()) previewCoin();
+      renderOverviewAndSections(getValues());
+    }
+
+    document.getElementById("assetForm").addEventListener("input", event => {
+      if (event.target.id === "assetCategory") return;
+      if (event.target.id === "assetSymbol" && document.getElementById("assetCategory").value === "crypto") document.getElementById("assetUnitPrice").value = "";
+      previewCoin();
+    });
+
     async function syncLiveRates(notifyUser) {
       const btn = document.getElementById("btn-sync-rates");
       if (btn) { btn.disabled = true; btn.textContent = "⏳ Çekiliyor..."; }
       try {
-        const rates = await apiRequest("/api/rates", { timeoutMs: 8000 });
+        const rates = await requestRates();
         if (rates.usdTry > 0) document.getElementById("usdTryRate").value = rates.usdTry.toFixed(2);
         if (rates.eurTry > 0) document.getElementById("eurTryRate").value = rates.eurTry.toFixed(2);
         if (rates.gramAltinTry > 0) document.getElementById("gramAltinTry").value = Math.round(rates.gramAltinTry);
@@ -1837,6 +1934,7 @@
       const instEl = document.getElementById("assetInstitution");
       const v = getValues();
 
+      priceEl.readOnly = false;
       if (cat === "bank") {
         instEl.placeholder = "örn: Garanti BBVA, Enpara, Akbank";
         if (!document.getElementById("assetEditId").value) {
@@ -1890,7 +1988,7 @@
         document.getElementById("assetInstitution").value = existing.institution;
         document.getElementById("assetName").value = existing.name;
         document.getElementById("assetSymbol").value = existing.symbol;
-        document.getElementById("assetQuantity").value = existing.quantity;
+        document.getElementById("assetQuantity").value = Number(existing.quantity).toLocaleString("tr-TR", { useGrouping: false, maximumFractionDigits: 20 });
         document.getElementById("assetCurrency").value = existing.currency;
         document.getElementById("assetUnitPrice").value = existing.unitPrice;
         document.getElementById("assetCostPrice").value = existing.costPrice;
@@ -1905,6 +2003,9 @@
       }
 
       modal.classList.add("open");
+      document.getElementById("assetUnitPrice").readOnly = false;
+      previewCoin();
+      if (document.getElementById("assetCategory").value === "crypto") refreshCoins();
     }
 
     function closeAssetModal() {
@@ -1919,12 +2020,18 @@
         institution: document.getElementById("assetInstitution").value.trim(),
         name: document.getElementById("assetName").value.trim(),
         symbol: document.getElementById("assetSymbol").value.trim().toUpperCase() || "TRY",
-        quantity: parseFloat(document.getElementById("assetQuantity").value) || 0,
+        quantity: readQuantity(),
         currency: document.getElementById("assetCurrency").value,
         unitPrice: parseFloat(document.getElementById("assetUnitPrice").value) || 0,
         costPrice: parseFloat(document.getElementById("assetCostPrice").value) || 0,
         notes: document.getElementById("assetNotes").value.trim(),
       };
+      if (!Number.isFinite(payload.quantity)) return showToast("Geçerli bir miktar girin.");
+      if (payload.category === "crypto") {
+        if (!payload.name) payload.name = payload.symbol === "BTC" ? "Bitcoin" : payload.symbol;
+        if (payload.quantity <= 0) return showToast("Kripto miktarı sıfırdan büyük olmalı.");
+        if (payload.unitPrice <= 0) return showToast("Kuru bekleyin veya birim fiyat girin.");
+      }
 
       if (!useApi) {
         if (editIdRaw) {
@@ -2403,7 +2510,26 @@
       }
     }
 
-    initApp();
+    function populateMonths(today = new Date()) {
+      const select = document.getElementById("selectedMonth");
+      const format = new Intl.DateTimeFormat("tr-TR", { month: "long", year: "numeric" });
+      for (let year = today.getFullYear() - 1; year <= today.getFullYear() + 1; year++) {
+        for (let month = 0; month < 12; month++) {
+          const label = format.format(new Date(year, month, 1));
+          const current = year === today.getFullYear() && month === today.getMonth();
+          select.add(new Option(label, label, current, current));
+        }
+      }
+    }
+
+    populateMonths();
+    initApp().then(refreshCoins);
+    setInterval(() => { if (!document.hidden) refreshCoins(); }, 60000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshCoins(); });
+    document.getElementById("assetCategory").addEventListener("change", () => {
+      previewCoin();
+      refreshCoins();
+    });
   </script>
 </body>
 </html>
